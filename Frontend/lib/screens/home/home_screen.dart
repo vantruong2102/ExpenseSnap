@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
 import '../receipt_capture/receipt_capture_screen.dart';
+import 'expense_history_screen.dart';
 import 'manual_expense_screen.dart';
 import '../profile/profile_screen.dart';
 
@@ -63,6 +64,11 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() => _selectedIndex = 0);
       return;
     }
+    if (index == 1) {
+      setState(() => _selectedIndex = 1);
+      _loadExpenses();
+      return;
+    }
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text('Chức năng ${_titles[index]} sẽ được phát triển ở Sprint sau.')));
   }
@@ -72,31 +78,37 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: canvas,
       body: SafeArea(
-        child: Column(
-          children: [
-            _buildHeader(),
-
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildSummaryCard(),
-                    const SizedBox(height: 18),
-                    _buildSuggestionCard(),
-                    const SizedBox(height: 20),
-                    _buildRecentHeader(),
-                    const SizedBox(height: 10),
-                    _buildRecentTransactions(),
-                    const SizedBox(height: 17),
-                    _buildManualButton(),
-                  ],
-                ),
+        child: _selectedIndex == 1
+            ? ExpenseHistoryScreen(
+                expenses: _expenses,
+                loading: _loadingExpenses,
+                loadFailed: _expenseLoadFailed,
+                onRefresh: _loadExpenses,
+              )
+            : Column(
+                children: [
+                  _buildHeader(),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildSummaryCard(),
+                          const SizedBox(height: 18),
+                          _buildSuggestionCard(),
+                          const SizedBox(height: 20),
+                          _buildRecentHeader(),
+                          const SizedBox(height: 10),
+                          _buildRecentTransactions(),
+                          const SizedBox(height: 17),
+                          _buildManualButton(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
       bottomNavigationBar: _buildBottomNavigation(),
     );

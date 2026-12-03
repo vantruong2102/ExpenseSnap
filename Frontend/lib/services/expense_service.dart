@@ -12,6 +12,7 @@ class ExpenseEntry {
     required this.categoryType,
     required this.date,
     required this.note,
+    this.receiptImageUrl,
   });
 
   final String id;
@@ -20,6 +21,7 @@ class ExpenseEntry {
   final String categoryType;
   final DateTime date;
   final String note;
+  final String? receiptImageUrl;
 
   factory ExpenseEntry.fromDocument(QueryDocumentSnapshot<Map<String, dynamic>> document) {
     final data = document.data();
@@ -34,6 +36,7 @@ class ExpenseEntry {
       categoryType: data['category_type']?.toString() ?? data['category']?.toString() ?? '',
       date: date,
       note: data['note']?.toString() ?? '',
+      receiptImageUrl: data['receipt_image_url']?.toString(),
     );
   }
 }
