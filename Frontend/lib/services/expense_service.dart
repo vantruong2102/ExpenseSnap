@@ -134,4 +134,66 @@ class ExpenseService {
       'created_at': FieldValue.serverTimestamp(),
     });
   }
+
+  Future<void> updateExpense({
+    required String expenseId,
+    required double amount,
+    required String category,
+    required String categoryType,
+    required DateTime expenseDate,
+    String note = '',
+    String? location,
+    String? paymentMethod,
+    String? previousReceiptImageUrl,
+    bool removeReceiptImage = false,
+    Uint8List? receiptImageBytes,
+    String? receiptImageContentType,
+  }) async {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('Vui lòng đăng nhập để cập nhật khoản chi.');
+    if (!amount.isFinite || amount <= 0) throw ArgumentError('Số tiền phải lớn hơn 0.');
+    if (!_supportedCategoryTypes.contains(categoryType)) {
+      throw ArgumentError('Danh mục không được hỗ trợ.');
+    }
+    if (category.trim().isEmpty) throw ArgumentError('Vui lòng nhập hoặc chọn danh mục chi tiêu.');
+    if (categoryType != 'Khác' && category != categoryType) {
+      throw ArgumentError('Danh mục không khớp với lựa chọn được hỗ trợ.');
+    }
+
+    final expenseDay = DateTime(expenseDate.year, expenseDate.month, expenseDate.day);
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
+    if (expenseDay.isAfter(todayDate)) throw ArgumentError('Ngày chi không được ở tương lai.');
+
+    final expenseRef = _firestore.collection('users').doc(user.uid).collection('expenses').doc(expenseId);
+    final imageRef = _storage.ref('users/${user.uid}/expenses/$expenseId/receipt');
+    String? receiptImageUrl = previousReceiptImageUrl;
+
+    if (receiptImageBytes != null) {
+      await imageRef.putData(receiptImageBytes, SettableMetadata(contentType: receiptImageContentType ?? 'image/jpeg'));
+      receiptImageUrl = await imageRef.getDownloadURL();
+    } else if (removeReceiptImage) {
+      receiptImageUrl = null;
+    }
+
+    await expenseRef.update({
+      'amount': amount,
+      'category': category.trim(),
+      'category_type': categoryType,
+      'expense_date': Timestamp.fromDate(expenseDay),
+      'note': note.trim(),
+      'location': (location?.trim().isEmpty ?? true) ? null : location!.trim(),
+      'payment_method': paymentMethod,
+      'receipt_image_url': receiptImageUrl,
+      'updated_at': FieldValue.serverTimestamp(),
+    });
+
+    if (removeReceiptImage && receiptImageBytes == null && previousReceiptImageUrl != null) {
+      try {
+        await _storage.refFromURL(previousReceiptImageUrl).delete();
+      } on FirebaseException {
+        // The Firestore record is already updated; a missing image needs no further action.
+      }
+    }
+  }
 }

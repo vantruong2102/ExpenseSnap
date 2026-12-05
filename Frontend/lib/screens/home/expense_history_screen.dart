@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
+import 'manual_expense_screen.dart';
 
 class ExpenseHistoryScreen extends StatefulWidget {
   const ExpenseHistoryScreen({
@@ -921,7 +922,17 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     final style = _categoryStyle(expense.categoryType);
     final imageUrl = expense.receiptImageUrl;
     return ListTile(
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ExpenseDetailScreen(expense: expense))),
+      onTap: () async {
+        final updated = await Navigator.of(context)
+            .push<bool>(MaterialPageRoute(builder: (_) => ExpenseDetailScreen(expense: expense)));
+        if (updated == true && mounted) {
+          await widget.onRefresh();
+          if (mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('Đã cập nhật khoản chi thành công.')));
+          }
+        }
+      },
       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       leading: CircleAvatar(
         radius: 18,
@@ -1060,6 +1071,12 @@ class ExpenseDetailScreen extends StatelessWidget {
 
   String get _shortId => expense.id.length > 8 ? expense.id.substring(0, 8).toUpperCase() : expense.id.toUpperCase();
 
+  Future<void> _editExpense(BuildContext context) async {
+    final updated = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => ManualExpenseScreen(expense: expense)));
+    if (updated == true && context.mounted) Navigator.of(context).pop(true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final imageUrl = expense.receiptImageUrl;
@@ -1080,6 +1097,20 @@ class ExpenseDetailScreen extends StatelessWidget {
               style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 12, color: _ink, fontWeight: FontWeight.bold),
             ),
           ],
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: FilledButton.icon(
+          onPressed: () => _editExpense(context),
+          icon: const Icon(Icons.edit_outlined),
+          label: const Text('Sửa phiếu chi'),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFFFFDF9),
+            foregroundColor: _ink,
+            side: const BorderSide(color: Color(0xFFE8E1D8)),
+            elevation: 0,
+          ),
         ),
       ),
       body: ListView(

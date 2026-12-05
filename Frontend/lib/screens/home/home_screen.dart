@@ -581,7 +581,17 @@ class _HomeScreenState extends State<HomeScreen> {
         ? _formatDate(expense.date)
         : _formatDate(expense.date) + ' \u00b7 ' + expense.note.trim();
     return ListTile(
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ExpenseDetailScreen(expense: expense))),
+      onTap: () async {
+        final updated = await Navigator.of(context)
+            .push<bool>(MaterialPageRoute(builder: (_) => ExpenseDetailScreen(expense: expense)));
+        if (updated == true && mounted) {
+          await _loadExpenses();
+          if (mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('Đã cập nhật khoản chi thành công.')));
+          }
+        }
+      },
       contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
       leading: CircleAvatar(
         radius: 19,
