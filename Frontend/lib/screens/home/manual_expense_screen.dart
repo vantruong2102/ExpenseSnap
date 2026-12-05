@@ -8,9 +8,11 @@ import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
 
 class ManualExpenseScreen extends StatefulWidget {
-  const ManualExpenseScreen({super.key, this.expenseService});
+  const ManualExpenseScreen({super.key, this.expenseService, this.expense, this.openCameraOnStart = false});
 
   final ExpenseService? expenseService;
+  final ExpenseEntry? expense;
+  final bool openCameraOnStart;
 
   @override
   State<ManualExpenseScreen> createState() => _ManualExpenseScreenState();
@@ -31,19 +33,53 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
+  final _locationController = TextEditingController();
   final _customCategoryController = TextEditingController();
   final _imagePicker = ImagePicker();
   Uint8List? _receiptImageBytes;
   String? _receiptImageContentType;
+  bool _removeExistingReceiptImage = false;
   late final ExpenseService _expenseService = widget.expenseService ?? ExpenseService();
   DateTime _expenseDate = DateUtils.dateOnly(DateTime.now());
   String? _selectedCategory;
+  String? _selectedPaymentMethod;
   bool _saving = false;
+
+  bool get _isEditing => widget.expense != null;
+
+  String? get _visibleExistingImageUrl {
+    if (_removeExistingReceiptImage) return null;
+    final url = widget.expense?.receiptImageUrl;
+    return url?.isNotEmpty == true ? url : null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final expense = widget.expense;
+    if (widget.openCameraOnStart && expense != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _pickReceiptImage(ImageSource.camera);
+      });
+    }
+    if (expense == null) return;
+    _amountController.text = expense.amount.round().toString().replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => '.',
+    );
+    _noteController.text = expense.note;
+    _locationController.text = expense.location ?? '';
+    _selectedCategory = expense.categoryType;
+    _selectedPaymentMethod = expense.paymentMethod;
+    _expenseDate = DateUtils.dateOnly(expense.date);
+    if (expense.categoryType == 'Khác') _customCategoryController.text = expense.category;
+  }
 
   @override
   void dispose() {
     _amountController.dispose();
     _noteController.dispose();
+    _locationController.dispose();
     _customCategoryController.dispose();
     super.dispose();
   }
@@ -56,7 +92,7 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
     final selected = await showDatePicker(
       context: context,
       initialDate: _expenseDate,
-      firstDate: today.subtract(const Duration(days: 30)),
+      firstDate: _isEditing ? DateTime(1900) : today.subtract(const Duration(days: 30)),
       lastDate: today,
       helpText: 'Chọn ngày chi',
       cancelText: 'Hủy',
@@ -70,7 +106,18 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
     final normalized = DateUtils.dateOnly(date);
     final today = DateUtils.dateOnly(DateTime.now());
     final earliestAllowed = today.subtract(const Duration(days: 30));
-    return normalized == date && !normalized.isBefore(earliestAllowed) && !normalized.isAfter(today);
+    return normalized == date && !normalized.isAfter(today) && (_isEditing || !normalized.isBefore(earliestAllowed));
+  }
+
+  void _removeReceiptImage() {
+    setState(() {
+      if (_receiptImageBytes != null) {
+        _receiptImageBytes = null;
+        _receiptImageContentType = null;
+      } else {
+        _removeExistingReceiptImage = true;
+      }
+    });
   }
 
   Future<void> _pickReceiptImage(ImageSource source) async {
@@ -100,15 +147,36 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
     setState(() => _saving = true);
     try {
       final amount = double.parse(_amountController.text.replaceAll('.', '').trim());
-      await _expenseService.addExpense(
-        amount: amount,
-        category: _selectedCategory == 'Kh\u00e1c' ? _customCategoryController.text.trim() : _selectedCategory!,
-        categoryType: _selectedCategory!,
-        expenseDate: _expenseDate,
-        note: _noteController.text,
-        receiptImageBytes: _receiptImageBytes,
-        receiptImageContentType: _receiptImageContentType,
-      );
+      final category = _selectedCategory == 'Kh\u00e1c' ? _customCategoryController.text.trim() : _selectedCategory!;
+      if (_isEditing) {
+        final expense = widget.expense!;
+        await _expenseService.updateExpense(
+          expenseId: expense.id,
+          amount: amount,
+          category: category,
+          categoryType: _selectedCategory!,
+          expenseDate: _expenseDate,
+          note: _noteController.text,
+          location: _locationController.text,
+          paymentMethod: _selectedPaymentMethod,
+          previousReceiptImageUrl: expense.receiptImageUrl,
+          removeReceiptImage: _removeExistingReceiptImage,
+          receiptImageBytes: _receiptImageBytes,
+          receiptImageContentType: _receiptImageContentType,
+        );
+      } else {
+        await _expenseService.addExpense(
+          amount: amount,
+          category: category,
+          categoryType: _selectedCategory!,
+          expenseDate: _expenseDate,
+          note: _noteController.text,
+          location: _locationController.text,
+          paymentMethod: _selectedPaymentMethod,
+          receiptImageBytes: _receiptImageBytes,
+          receiptImageContentType: _receiptImageContentType,
+        );
+      }
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (error) {
@@ -122,12 +190,38 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
     }
   }
 
+  void _resetForm() {
+    _formKey.currentState?.reset();
+    _amountController.clear();
+    _noteController.clear();
+    _locationController.clear();
+    _customCategoryController.clear();
+    _receiptImageBytes = null;
+    _receiptImageContentType = null;
+    _removeExistingReceiptImage = false;
+    final expense = widget.expense;
+    setState(() {
+      _selectedCategory = expense?.categoryType;
+      _selectedPaymentMethod = expense?.paymentMethod;
+      _expenseDate = expense == null ? DateUtils.dateOnly(DateTime.now()) : DateUtils.dateOnly(expense.date);
+      if (expense != null) {
+        _amountController.text = expense.amount.round().toString().replaceAllMapped(
+          RegExp(r'\B(?=(\d{3})+(?!\d))'),
+          (_) => '.',
+        );
+        _noteController.text = expense.note;
+        _locationController.text = expense.location ?? '';
+        if (expense.categoryType == 'Kh\u00e1c') _customCategoryController.text = expense.category;
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.canvas,
       appBar: AppBar(
-        title: const Text('Thêm khoản chi'),
+        title: Text(_isEditing ? 'Chỉnh sửa khoản chi' : 'Thêm khoản chi'),
         leading: IconButton(
           tooltip: 'Quay lại',
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
@@ -135,21 +229,8 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: _saving
-                ? null
-                : () {
-                    _formKey.currentState?.reset();
-                    _amountController.clear();
-                    _noteController.clear();
-                    _customCategoryController.clear();
-                    _receiptImageBytes = null;
-                    _receiptImageContentType = null;
-                    setState(() {
-                      _selectedCategory = null;
-                      _expenseDate = DateUtils.dateOnly(DateTime.now());
-                    });
-                  },
-            child: const Text('LÀM LẠI', style: AppTheme.monoLabel),
+            onPressed: _saving ? null : _resetForm,
+            child: Text(_isEditing ? 'HOÀN TÁC' : 'LÀM LẠI', style: AppTheme.monoLabel),
           ),
         ],
       ),
@@ -166,7 +247,10 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
                     Row(
                       children: [
                         const Expanded(child: Text('PHIẾU THU-CHI · MỚI', style: AppTheme.monoLabel)),
-                        Text('CHỈNH SỬA / MỚI', style: AppTheme.monoLabel.copyWith(color: AppColors.ink)),
+                        Text(
+                          _isEditing ? 'CHỈNH SỬA' : 'MỚI',
+                          style: AppTheme.monoLabel.copyWith(color: AppColors.ink),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 24),
@@ -324,6 +408,34 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
                       ),
                     ),
                     const SizedBox(height: 22),
+                    _sectionLabel('ĐỊA ĐIỂM / MÓN ĂN · KHÔNG BẮT BUỘC'),
+                    TextFormField(
+                      controller: _locationController,
+                      maxLength: 80,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        hintText: 'Ví dụ: Cơm Tấm Ba Ghiền',
+                        prefixIcon: Icon(Icons.storefront_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _sectionLabel('PHƯƠNG THỨC THANH TOÁN · KHÔNG BẮT BUỘC'),
+                    DropdownButtonFormField<String>(
+                      initialValue: _selectedPaymentMethod,
+                      decoration: const InputDecoration(
+                        hintText: 'Chọn phương thức thanh toán',
+                        prefixIcon: Icon(Icons.payments_outlined),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'Tiền mặt', child: Text('Tiền mặt')),
+                        DropdownMenuItem(value: 'Chuyển khoản', child: Text('Chuyển khoản')),
+                        DropdownMenuItem(value: 'Ví điện tử', child: Text('Ví điện tử')),
+                        DropdownMenuItem(value: 'Thẻ ngân hàng', child: Text('Thẻ ngân hàng')),
+                        DropdownMenuItem(value: 'Khác', child: Text('Khác')),
+                      ],
+                      onChanged: _saving ? null : (value) => setState(() => _selectedPaymentMethod = value),
+                    ),
+                    const SizedBox(height: 22),
                     _sectionLabel('GHI CHÚ GIAO DỊCH · KHÔNG BẮT BUỘC'),
                     TextFormField(
                       controller: _noteController,
@@ -337,7 +449,9 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
                       children: [
                         Expanded(child: _sectionLabel('\u1ea2NH CH\u1ee8NG T\u1eea / H\u00d3A \u0110\u01a0N')),
                         Text(
-                          _receiptImageBytes == null ? '0 T\u1ec6P' : '1 T\u1ec6P \u0110\u00cdNH K\u00c8M',
+                          _receiptImageBytes == null && _visibleExistingImageUrl == null
+                              ? '0 T\u1ec6P'
+                              : '1 T\u1ec6P \u0110\u00cdNH K\u00c8M',
                           style: AppTheme.monoLabel.copyWith(fontSize: 9),
                         ),
                       ],
@@ -351,12 +465,10 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
                             icon: Icons.photo_library_outlined,
                             onTap: () => _pickReceiptImage(ImageSource.gallery),
                             imageBytes: _receiptImageBytes,
-                            onRemove: _receiptImageBytes == null
-                                ? null
-                                : () => setState(() {
-                                    _receiptImageBytes = null;
-                                    _receiptImageContentType = null;
-                                  }),
+                            imageUrl: _visibleExistingImageUrl,
+                            onRemove: _receiptImageBytes != null || _visibleExistingImageUrl != null
+                                ? _removeReceiptImage
+                                : null,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -382,7 +494,13 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                       )
                     : const Icon(Icons.check_circle_outline),
-                label: Text(_saving ? 'Đang lưu...' : 'Lưu khoản chi'),
+                label: Text(
+                  _saving
+                      ? 'Đang lưu...'
+                      : _isEditing
+                      ? 'Cập nhật khoản chi'
+                      : 'Lưu khoản chi',
+                ),
               ),
               Center(
                 child: TextButton(
@@ -402,6 +520,7 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
     required IconData icon,
     required VoidCallback onTap,
     Uint8List? imageBytes,
+    String? imageUrl,
     VoidCallback? onRemove,
   }) => SizedBox(
     height: 128,
@@ -415,7 +534,7 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
           border: Border.all(color: AppColors.cardBorder),
         ),
         clipBehavior: Clip.antiAlias,
-        child: imageBytes == null
+        child: imageBytes == null && (imageUrl == null || imageUrl.isEmpty)
             ? Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -429,7 +548,10 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
             : Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.memory(imageBytes, fit: BoxFit.cover),
+                  if (imageBytes != null)
+                    Image.memory(imageBytes, fit: BoxFit.cover)
+                  else
+                    Image.network(imageUrl!, fit: BoxFit.cover),
                   if (onRemove != null)
                     Positioned(
                       top: 4,
