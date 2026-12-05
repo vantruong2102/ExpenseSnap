@@ -581,6 +581,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ? _formatDate(expense.date)
         : _formatDate(expense.date) + ' \u00b7 ' + expense.note.trim();
     return ListTile(
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ExpenseDetailScreen(expense: expense))),
       contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
       leading: CircleAvatar(
         radius: 19,

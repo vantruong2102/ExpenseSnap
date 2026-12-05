@@ -1033,69 +1033,126 @@ class ExpenseDetailScreen extends StatelessWidget {
 
   final ExpenseEntry expense;
 
+  static const _red = Color(0xFFBA3A2A);
+  static const _ink = Color(0xFF302923);
+  static const _muted = Color(0xFF8E837A);
+  static const _line = Color(0xFFE8E1D8);
+
   String _formatDate(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+  String _formatTime(DateTime date) =>
+      '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
 
   String _formatAmount(num amount) =>
       amount.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
 
+  (IconData, Color, Color) _categoryStyle(String category) => switch (category) {
+    'Ăn uống' => (Icons.restaurant_outlined, const Color(0xFFFFF0DB), const Color(0xFFAE5B20)),
+    'Đi lại' => (Icons.directions_bus_outlined, const Color(0xFFE8F3F8), const Color(0xFF326B88)),
+    'Mua sắm' => (Icons.shopping_bag_outlined, const Color(0xFFF8EAF0), const Color(0xFF9C4963)),
+    'Hóa đơn' => (Icons.receipt_long_outlined, const Color(0xFFF0F1DF), const Color(0xFF687331)),
+    'Giải trí' => (Icons.movie_outlined, const Color(0xFFFCE9E5), const Color(0xFFB84535)),
+    'Y tế' => (Icons.local_hospital_outlined, const Color(0xFFE5F3EC), const Color(0xFF34775A)),
+    'Giáo dục' => (Icons.menu_book_outlined, const Color(0xFFE9EDF7), const Color(0xFF4B628A)),
+    _ => (Icons.more_horiz, const Color(0xFFEFEEEB), const Color(0xFF655F58)),
+  };
+
+  String get _shortId => expense.id.length > 8 ? expense.id.substring(0, 8).toUpperCase() : expense.id.toUpperCase();
+
   @override
   Widget build(BuildContext context) {
     final imageUrl = expense.receiptImageUrl;
+    final category = _categoryStyle(expense.categoryType);
     return Scaffold(
       backgroundColor: const Color(0xFFF8F5EF),
-      appBar: AppBar(title: const Text('Chi tiết khoản chi')),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFFF8F5EF),
+        centerTitle: true,
+        title: Column(
+          children: [
+            const Text(
+              'PHIẾU CHI TIẾT',
+              style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: _muted),
+            ),
+            Text(
+              '#EXP-$_shortId',
+              style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 12, color: _ink, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+      ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: const Color(0xFFFFFDF9),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFEDE6DD)),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFE8E1D8)),
               boxShadow: AppTheme.cardShadow,
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'SỐ TIỀN',
-                  style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: Color(0xFF93877E)),
+                _receiptImage(imageUrl),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    _badge(category.$2, category.$3, category.$1, expense.categoryType),
+                    const Spacer(),
+                    _badge(const Color(0xFFEAF2E9), const Color(0xFF547A5F), Icons.check_circle_outline, 'ĐÃ GHI NHẬN'),
+                  ],
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 16),
+                const Text(
+                  'TỔNG TIỀN KHOẢN CHI',
+                  style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: _muted, letterSpacing: 1),
+                ),
+                const SizedBox(height: 4),
                 Text(
-                  '${_formatAmount(expense.amount)} đ',
+                  '${_formatAmount(expense.amount)}₫',
                   style: const TextStyle(
                     fontFamily: AppFonts.mono,
-                    fontSize: 25,
+                    fontSize: 29,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFFBA3020),
+                    color: _red,
                   ),
                 ),
-                const SizedBox(height: 20),
-                _detailRow('Danh mục', expense.category),
-                _detailRow('Ngày chi', _formatDate(expense.date)),
-                _detailRow('Ghi chú', expense.note.trim().isEmpty ? 'Không có ghi chú' : expense.note.trim()),
-                if (imageUrl case final url? when url.isNotEmpty) ...[
-                  const SizedBox(height: 18),
-                  const Text(
-                    'HÓA ĐƠN / ẢNH ĐÍNH KÈM',
-                    style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: Color(0xFF93877E)),
-                  ),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(7),
-                    child: Image.network(
-                      url,
-                      fit: BoxFit.contain,
-                      errorBuilder: (context, error, stackTrace) => const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: Text('Không tải được ảnh hóa đơn.')),
-                      ),
-                    ),
-                  ),
-                ],
+                const SizedBox(height: 12),
+                const Divider(height: 1, color: _line),
+                _detailRow(
+                  Icons.storefront_outlined,
+                  'Địa điểm / Món',
+                  expense.location?.isNotEmpty == true ? expense.location! : 'Chưa cập nhật',
+                ),
+                _detailRow(
+                  Icons.access_time,
+                  'Thời gian',
+                  expense.createdAt == null
+                      ? _formatDate(expense.date)
+                      : '${_formatTime(expense.createdAt!)} · ${_formatDate(expense.date)}',
+                ),
+                _detailRow(
+                  Icons.payments_outlined,
+                  'Thanh toán',
+                  expense.paymentMethod?.isNotEmpty == true ? expense.paymentMethod! : 'Chưa cập nhật',
+                ),
+                _detailRow(
+                  Icons.notes_outlined,
+                  'Ghi chú',
+                  expense.note.trim().isEmpty ? 'Chưa có ghi chú' : expense.note.trim(),
+                ),
+                _detailRow(Icons.people_outline, 'Phân bổ', 'Chi tiêu cá nhân'),
+                const SizedBox(height: 10),
+                _perforatedDivider(),
+                const SizedBox(height: 10),
+                _buildBarcode(),
+                const SizedBox(height: 5),
+                Text(
+                  'VN · EXPENSESNAP · $_shortId',
+                  style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: _muted),
+                ),
               ],
             ),
           ),
@@ -1104,24 +1161,115 @@ class ExpenseDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _detailRow(String label, String value) => Padding(
-    padding: const EdgeInsets.only(top: 14),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _receiptImage(String? imageUrl) => ClipRRect(
+    borderRadius: BorderRadius.circular(5),
+    child: SizedBox(
+      width: double.infinity,
+      height: 205,
+      child: imageUrl != null && imageUrl.isNotEmpty
+          ? Image.network(
+              imageUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) => _imagePlaceholder('Không tải được ảnh hóa đơn'),
+            )
+          : _imagePlaceholder('Chưa có ảnh hóa đơn'),
+    ),
+  );
+
+  Widget _imagePlaceholder(String label) => Container(
+    color: const Color(0xFFF2EDE5),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        SizedBox(
-          width: 90,
-          child: Text(
-            label,
-            style: const TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: Color(0xFF93877E)),
-          ),
+        const Icon(Icons.receipt_long_outlined, size: 42, color: _muted),
+        const SizedBox(height: 8),
+        Text(
+          label,
+          style: const TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: _muted),
         ),
+      ],
+    ),
+  );
+
+  Widget _badge(Color background, Color foreground, IconData icon, String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    decoration: BoxDecoration(
+      color: background,
+      border: Border.all(color: foreground.withValues(alpha: 0.35)),
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 11, color: foreground),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: foreground, fontWeight: FontWeight.bold),
+        ),
+      ],
+    ),
+  );
+
+  Widget _detailRow(IconData icon, String label, String value) => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 15, color: _muted),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 96,
+              child: Text(
+                label,
+                style: const TextStyle(fontFamily: AppFonts.body, fontSize: 10, color: _muted),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                value,
+                textAlign: TextAlign.right,
+                style: const TextStyle(
+                  fontFamily: AppFonts.body,
+                  fontSize: 11,
+                  color: _ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const Divider(height: 1, color: _line),
+    ],
+  );
+
+  Widget _perforatedDivider() => Row(
+    children: [
+      for (var i = 0; i < 36; i++)
         Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(fontFamily: AppFonts.body, fontSize: 12, color: Color(0xFF302923)),
+          child: Container(
+            height: 1,
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            color: i.isEven ? _muted.withValues(alpha: 0.65) : Colors.transparent,
           ),
         ),
+    ],
+  );
+
+  Widget _buildBarcode() => SizedBox(
+    height: 44,
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        for (var i = 0; i < 42; i++)
+          Container(
+            width: i % 5 == 0 ? 2 : 1,
+            height: i % 3 == 0 ? 35 : 27,
+            color: _ink.withValues(alpha: i % 7 == 0 ? 0.38 : 0.62),
+          ),
       ],
     ),
   );

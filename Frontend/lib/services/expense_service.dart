@@ -13,6 +13,9 @@ class ExpenseEntry {
     required this.date,
     required this.note,
     this.receiptImageUrl,
+    this.createdAt,
+    this.location,
+    this.paymentMethod,
   });
 
   final String id;
@@ -22,6 +25,9 @@ class ExpenseEntry {
   final DateTime date;
   final String note;
   final String? receiptImageUrl;
+  final DateTime? createdAt;
+  final String? location;
+  final String? paymentMethod;
 
   factory ExpenseEntry.fromDocument(QueryDocumentSnapshot<Map<String, dynamic>> document) {
     final data = document.data();
@@ -37,6 +43,9 @@ class ExpenseEntry {
       date: date,
       note: data['note']?.toString() ?? '',
       receiptImageUrl: data['receipt_image_url']?.toString(),
+      createdAt: data['created_at'] is Timestamp ? (data['created_at'] as Timestamp).toDate() : null,
+      location: data['location']?.toString(),
+      paymentMethod: data['payment_method']?.toString(),
     );
   }
 }
@@ -81,6 +90,8 @@ class ExpenseService {
     String? categoryType,
     required DateTime expenseDate,
     String note = '',
+    String? location,
+    String? paymentMethod,
     Uint8List? receiptImageBytes,
     String? receiptImageContentType,
   }) async {
@@ -117,6 +128,8 @@ class ExpenseService {
       'category_type': normalizedCategoryType,
       'expense_date': Timestamp.fromDate(expenseDay),
       'note': note.trim(),
+      'location': (location?.trim().isEmpty ?? true) ? null : location!.trim(),
+      'payment_method': paymentMethod,
       'receipt_image_url': receiptImageUrl,
       'created_at': FieldValue.serverTimestamp(),
     });

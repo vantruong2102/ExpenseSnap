@@ -31,6 +31,7 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
+  final _locationController = TextEditingController();
   final _customCategoryController = TextEditingController();
   final _imagePicker = ImagePicker();
   Uint8List? _receiptImageBytes;
@@ -38,12 +39,14 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
   late final ExpenseService _expenseService = widget.expenseService ?? ExpenseService();
   DateTime _expenseDate = DateUtils.dateOnly(DateTime.now());
   String? _selectedCategory;
+  String? _selectedPaymentMethod;
   bool _saving = false;
 
   @override
   void dispose() {
     _amountController.dispose();
     _noteController.dispose();
+    _locationController.dispose();
     _customCategoryController.dispose();
     super.dispose();
   }
@@ -106,6 +109,8 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
         categoryType: _selectedCategory!,
         expenseDate: _expenseDate,
         note: _noteController.text,
+        location: _locationController.text,
+        paymentMethod: _selectedPaymentMethod,
         receiptImageBytes: _receiptImageBytes,
         receiptImageContentType: _receiptImageContentType,
       );
@@ -141,11 +146,13 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
                     _formKey.currentState?.reset();
                     _amountController.clear();
                     _noteController.clear();
+                    _locationController.clear();
                     _customCategoryController.clear();
                     _receiptImageBytes = null;
                     _receiptImageContentType = null;
                     setState(() {
                       _selectedCategory = null;
+                      _selectedPaymentMethod = null;
                       _expenseDate = DateUtils.dateOnly(DateTime.now());
                     });
                   },
@@ -322,6 +329,34 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
                           ),
                         ),
                       ),
+                    ),
+                    const SizedBox(height: 22),
+                    _sectionLabel('ĐỊA ĐIỂM / MÓN ĂN · KHÔNG BẮT BUỘC'),
+                    TextFormField(
+                      controller: _locationController,
+                      maxLength: 80,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        hintText: 'Ví dụ: Cơm Tấm Ba Ghiền',
+                        prefixIcon: Icon(Icons.storefront_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _sectionLabel('PHƯƠNG THỨC THANH TOÁN · KHÔNG BẮT BUỘC'),
+                    DropdownButtonFormField<String>(
+                      initialValue: _selectedPaymentMethod,
+                      decoration: const InputDecoration(
+                        hintText: 'Chọn phương thức thanh toán',
+                        prefixIcon: Icon(Icons.payments_outlined),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'Tiền mặt', child: Text('Tiền mặt')),
+                        DropdownMenuItem(value: 'Chuyển khoản', child: Text('Chuyển khoản')),
+                        DropdownMenuItem(value: 'Ví điện tử', child: Text('Ví điện tử')),
+                        DropdownMenuItem(value: 'Thẻ ngân hàng', child: Text('Thẻ ngân hàng')),
+                        DropdownMenuItem(value: 'Khác', child: Text('Khác')),
+                      ],
+                      onChanged: _saving ? null : (value) => setState(() => _selectedPaymentMethod = value),
                     ),
                     const SizedBox(height: 22),
                     _sectionLabel('GHI CHÚ GIAO DỊCH · KHÔNG BẮT BUỘC'),
