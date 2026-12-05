@@ -25,7 +25,7 @@ void main() {
       MaterialApp(
         theme: AppTheme.light,
         home: Scaffold(
-          body: TransactionsScreen(onBack: () {}, onProfile: () {}),
+          body: TransactionsScreen(onBack: () {}, onProfile: () {}, onCapture: () {}),
         ),
       ),
     );

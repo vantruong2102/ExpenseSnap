@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -24,29 +23,16 @@ class _HomeScreenState extends State<HomeScreen> {
   static const Color canvas = Color(0xFFF8F5EF);
   static const Color border = Color(0xFFEDE6DD);
 
-  final List<String> _titles = const [
-    'Trang chủ',
-    'Giao dịch',
-    'Chụp hóa đơn',
-    'Thống kê',
-    'Cá nhân',
-  ];
+  final List<String> _titles = const ['Trang chủ', 'Giao dịch', 'Chụp hóa đơn', 'Thống kê', 'Cá nhân'];
 
-  // Mở chức năng chụp hóa đơn 
+  // Mở chức năng chụp hóa đơn
   void _openReceiptCapture() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const ReceiptCaptureScreen(),
-      ),
-    );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReceiptCaptureScreen()));
   }
 
   Future<void> _openProfile() async {
-    final selectedIndex = await Navigator.of(context).push<int>(
-      MaterialPageRoute(
-        builder: (_) => const ProfileScreen(),
-      ),
-    );
+    final selectedIndex = await Navigator.of(context)
+        .push<int>(MaterialPageRoute(builder: (_) => const ProfileScreen()));
     if (selectedIndex != null && mounted) {
       setState(() => _selectedIndex = selectedIndex);
     }
@@ -63,9 +49,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (index == 0 || index == 1) setState(() => _selectedIndex = index);
     if (index == 3) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Chức năng ${_titles[index]} sẽ được phát triển ở Sprint sau.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Chức năng ${_titles[index]} sẽ được phát triển ở Sprint sau.')));
     }
   }
 
@@ -74,7 +59,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: canvas,
       body: _selectedIndex == 1
-          ? TransactionsScreen(onBack: () => setState(() => _selectedIndex = 0), onProfile: _openProfile)
+          ? TransactionsScreen(
+              onBack: () => setState(() => _selectedIndex = 0),
+              onProfile: _openProfile,
+              onCapture: _openReceiptCapture,
+            )
           : SafeArea(
               child: Column(
                 children: [
@@ -110,35 +99,22 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildHeader() {
     final user = FirebaseAuth.instance.currentUser;
     final name = user?.displayName?.trim();
-    final greeting = name != null && name.isNotEmpty
-        ? name
-        : (user?.email?.split('@').first ?? 'Bạn');
+    final greeting = name != null && name.isNotEmpty ? name : (user?.email?.split('@').first ?? 'Bạn');
 
     return Container(
       padding: const EdgeInsets.fromLTRB(17, 12, 17, 12),
       decoration: const BoxDecoration(
         color: Color(0xFFFFFAF5),
-        border: Border(
-          bottom: BorderSide(color: border),
-        ),
+        border: Border(bottom: BorderSide(color: border)),
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.receipt_long,
-            color: red,
-            size: 20,
-          ),
+          const Icon(Icons.receipt_long, color: red, size: 20),
           const SizedBox(width: 8),
           const Expanded(
             child: Text(
               'Sổ Hóa Đơn',
-              style: TextStyle(
-                fontFamily: AppFonts.body,
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-                color: ink,
-              ),
+              style: TextStyle(fontFamily: AppFonts.body, fontSize: 19, fontWeight: FontWeight.bold, color: ink),
             ),
           ),
           Column(
@@ -146,11 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Text(
                 'Chào $greeting',
-                style: const TextStyle(
-                  fontFamily: AppFonts.body,
-                  fontSize: 10,
-                  color: muted,
-                ),
+                style: const TextStyle(fontFamily: AppFonts.body, fontSize: 10, color: muted),
               ),
               Text(
                 'Tháng ${DateTime.now().month}',
@@ -173,11 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const CircleAvatar(
                   radius: 17,
                   backgroundColor: Color(0xFFF0E8DF),
-                  child: Icon(
-                    Icons.account_circle_outlined,
-                    size: 23,
-                    color: ink,
-                  ),
+                  child: Icon(Icons.account_circle_outlined, size: 23, color: ink),
                 ),
                 Positioned(
                   right: 0,
@@ -185,10 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Container(
                     width: 7,
                     height: 7,
-                    decoration: const BoxDecoration(
-                      color: red,
-                      shape: BoxShape.circle,
-                    ),
+                    decoration: const BoxDecoration(color: red, shape: BoxShape.circle),
                   ),
                 ),
               ],
@@ -221,20 +186,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Text(
                   'HÓA ĐƠN TỔNG HỢP · KỲ '
                   '${now.month}/${now.year}',
-                  style: const TextStyle(
-                    fontFamily: AppFonts.mono,
-                    fontSize: 9,
-                    color: muted,
-                  ),
+                  style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
                 ),
               ),
               const Text(
                 'NO. ----VN',
-                style: TextStyle(
-                  fontFamily: AppFonts.mono,
-                  fontSize: 9,
-                  color: muted,
-                ),
+                style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
               ),
             ],
           ),
@@ -245,53 +202,32 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const Text(
             'Đã chi tháng này',
-            style: TextStyle(
-              fontFamily: AppFonts.body,
-              fontSize: 12,
-              color: muted,
-            ),
+            style: TextStyle(fontFamily: AppFonts.body, fontSize: 12, color: muted),
           ),
 
           const SizedBox(height: 4),
 
           const Text(
             '— đ',
-            style: TextStyle(
-              fontFamily: AppFonts.mono,
-              fontSize: 35,
-              fontWeight: FontWeight.bold,
-              color: red,
-            ),
+            style: TextStyle(fontFamily: AppFonts.mono, fontSize: 35, fontWeight: FontWeight.bold, color: red),
           ),
 
           const SizedBox(height: 8),
 
           Row(
             children: [
-              const Icon(
-                Icons.trending_down,
-                size: 15,
-                color: ink,
-              ),
+              const Icon(Icons.trending_down, size: 15, color: ink),
               const SizedBox(width: 5),
               const Expanded(
                 child: Text(
                   'Chưa có dữ liệu tháng trước',
-                  style: TextStyle(
-                    fontFamily: AppFonts.body,
-                    fontSize: 10,
-                    color: ink,
-                  ),
+                  style: TextStyle(fontFamily: AppFonts.body, fontSize: 10, color: ink),
                 ),
               ),
               const SizedBox(width: 8),
               const Text(
                 'Mục tiêu: chưa đặt',
-                style: TextStyle(
-                  fontFamily: AppFonts.mono,
-                  fontSize: 9,
-                  color: muted,
-                ),
+                style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
               ),
             ],
           ),
@@ -305,21 +241,12 @@ class _HomeScreenState extends State<HomeScreen> {
               Expanded(
                 child: Text(
                   'Nhịp chi 7 ngày qua',
-                  style: TextStyle(
-                    fontFamily: AppFonts.body,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: ink,
-                  ),
+                  style: TextStyle(fontFamily: AppFonts.body, fontSize: 12, fontWeight: FontWeight.w600, color: ink),
                 ),
               ),
               Text(
                 'Chưa có dữ liệu',
-                style: TextStyle(
-                  fontFamily: AppFonts.mono,
-                  fontSize: 9,
-                  color: muted,
-                ),
+                style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
               ),
             ],
           ),
@@ -335,18 +262,14 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildWeekChart() {
     final today = DateTime.now();
 
-    const days = [
-      'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'
-    ];
+    const days = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
     return SizedBox(
       height: 100,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: List.generate(7, (index) {
-          final date = today.subtract(
-            Duration(days: 6 - index),
-          );
+          final date = today.subtract(Duration(days: 6 - index));
 
           final isToday = index == 6;
 
@@ -358,9 +281,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   width: 9,
                   height: 5,
                   decoration: BoxDecoration(
-                    color: isToday
-                        ? red
-                        : const Color(0xFFD3D0CC),
+                    color: isToday ? red : const Color(0xFFD3D0CC),
                     borderRadius: BorderRadius.circular(1),
                   ),
                 ),
@@ -371,9 +292,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     fontFamily: AppFonts.mono,
                     fontSize: 10,
                     color: isToday ? red : muted,
-                    fontWeight: isToday
-                        ? FontWeight.bold
-                        : FontWeight.normal,
+                    fontWeight: isToday ? FontWeight.bold : FontWeight.normal,
                   ),
                 ),
               ],
@@ -395,9 +314,7 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.fromLTRB(15, 20, 15, 16),
           decoration: BoxDecoration(
             color: const Color(0xFFFFEBD3),
-            border: Border.all(
-              color: const Color(0xFFF4CEA4),
-            ),
+            border: Border.all(color: const Color(0xFFF4CEA4)),
             borderRadius: BorderRadius.circular(7),
           ),
           child: Column(
@@ -408,15 +325,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   Transform.rotate(
                     angle: -0.1,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: const Color(0xFFB87A2A),
-                        ),
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                      decoration: BoxDecoration(border: Border.all(color: const Color(0xFFB87A2A))),
                       child: const Text(
                         'GỢI Ý',
                         style: TextStyle(
@@ -433,12 +343,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Text(
                       'Ghi lại các khoản chi mỗi ngày '
                       'để theo dõi ngân sách hiệu quả hơn.',
-                      style: TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontSize: 12,
-                        height: 1.5,
-                        color: ink,
-                      ),
+                      style: TextStyle(fontFamily: AppFonts.body, fontSize: 12, height: 1.5, color: ink),
                     ),
                   ),
                 ],
@@ -448,11 +353,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 alignment: Alignment.centerRight,
                 child: Text(
                   '#NhậtKýChiTiêu · ExpenseSnap',
-                  style: TextStyle(
-                    fontFamily: AppFonts.mono,
-                    fontSize: 9,
-                    color: Color(0xFFB87A2A),
-                  ),
+                  style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: Color(0xFFB87A2A)),
                 ),
               ),
             ],
@@ -466,11 +367,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Center(
             child: Transform.rotate(
               angle: -0.03,
-              child: Container(
-                width: 65,
-                height: 15,
-                color: const Color(0x99E7DFD1),
-              ),
+              child: Container(width: 65, height: 15, color: const Color(0x99E7DFD1)),
             ),
           ),
         ),
@@ -485,30 +382,15 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         const Text(
           'Gần đây',
-          style: TextStyle(
-            fontFamily: AppFonts.body,
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
-            color: ink,
-          ),
+          style: TextStyle(fontFamily: AppFonts.body, fontSize: 17, fontWeight: FontWeight.bold, color: ink),
         ),
         const SizedBox(width: 7),
         Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 8,
-            vertical: 3,
-          ),
-          decoration: BoxDecoration(
-            color: const Color(0xFFECE7DF),
-            borderRadius: BorderRadius.circular(6),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(color: const Color(0xFFECE7DF), borderRadius: BorderRadius.circular(6)),
           child: const Text(
             '0 mục',
-            style: TextStyle(
-              fontFamily: AppFonts.mono,
-              fontSize: 9,
-              color: muted,
-            ),
+            style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
           ),
         ),
         const Spacer(),
@@ -516,11 +398,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onPressed: () => _onTabSelected(1),
           child: const Text(
             'Xem tất cả ›',
-            style: TextStyle(
-              fontFamily: AppFonts.body,
-              fontSize: 11,
-              color: muted,
-            ),
+            style: TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: muted),
           ),
         ),
       ],
@@ -530,10 +408,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildRecentTransactions() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 28,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 28),
       decoration: BoxDecoration(
         color: paper,
         borderRadius: BorderRadius.circular(8),
@@ -542,30 +417,17 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       child: const Column(
         children: [
-          Icon(
-            Icons.receipt_long_outlined,
-            size: 34,
-            color: muted,
-          ),
+          Icon(Icons.receipt_long_outlined, size: 34, color: muted),
           SizedBox(height: 12),
           Text(
             'Chưa có giao dịch nào',
-            style: TextStyle(
-              fontFamily: AppFonts.body,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: ink,
-            ),
+            style: TextStyle(fontFamily: AppFonts.body, fontSize: 14, fontWeight: FontWeight.w600, color: ink),
           ),
           SizedBox(height: 6),
           Text(
             'Các khoản thu chi gần đây sẽ xuất hiện ở đây.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AppFonts.body,
-              fontSize: 11,
-              color: muted,
-            ),
+            style: TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: muted),
           ),
         ],
       ),
@@ -579,35 +441,17 @@ class _HomeScreenState extends State<HomeScreen> {
       width: double.infinity,
       child: OutlinedButton.icon(
         onPressed: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Chức năng nhập tay sẽ được kết nối sau.',
-              ),
-            ),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('Chức năng nhập tay sẽ được kết nối sau.')));
         },
-        icon: const Icon(
-          Icons.add_circle_outline,
-          size: 16,
-        ),
-        label: const Text(
-          'NHẬP TAY HÓA ĐƠN KHÔNG CÓ BILL',
-          style: TextStyle(
-            fontFamily: AppFonts.mono,
-            fontSize: 10,
-          ),
-        ),
+        icon: const Icon(Icons.add_circle_outline, size: 16),
+        label: const Text('NHẬP TAY HÓA ĐƠN KHÔNG CÓ BILL', style: TextStyle(fontFamily: AppFonts.mono, fontSize: 10)),
         style: OutlinedButton.styleFrom(
           foregroundColor: muted,
           backgroundColor: Colors.white,
           side: const BorderSide(color: border),
-          padding: const EdgeInsets.symmetric(
-            vertical: 15,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(7),
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
         ),
       ),
     );
@@ -619,9 +463,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       decoration: const BoxDecoration(
         color: Color(0xFFFFFAF5),
-        border: Border(
-          top: BorderSide(color: border),
-        ),
+        border: Border(top: BorderSide(color: border)),
       ),
       child: SafeArea(
         top: false,
@@ -651,11 +493,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 21,
-              color: selected ? red : muted,
-            ),
+            Icon(icon, size: 21, color: selected ? red : muted),
             const SizedBox(height: 5),
             Text(
               _titles[index],
@@ -663,9 +501,7 @@ class _HomeScreenState extends State<HomeScreen> {
               style: TextStyle(
                 fontFamily: AppFonts.body,
                 fontSize: 9,
-                fontWeight: selected
-                    ? FontWeight.bold
-                    : FontWeight.normal,
+                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                 color: selected ? red : muted,
               ),
             ),
@@ -685,25 +521,14 @@ class _HomeScreenState extends State<HomeScreen> {
             Container(
               width: 46,
               height: 46,
-              decoration: const BoxDecoration(
-                color: red,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.camera_alt_outlined,
-                color: Colors.white,
-                size: 23,
-              ),
+              decoration: const BoxDecoration(color: red, shape: BoxShape.circle),
+              child: const Icon(Icons.camera_alt_outlined, color: Colors.white, size: 23),
             ),
             const SizedBox(height: 3),
             const Text(
               'Chụp hóa đơn',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: AppFonts.body,
-                fontSize: 9,
-                color: muted,
-              ),
+              style: TextStyle(fontFamily: AppFonts.body, fontSize: 9, color: muted),
             ),
           ],
         ),
