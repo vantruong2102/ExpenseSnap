@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/theme/app_theme.dart';
 import '../receipt_capture/receipt_capture_screen.dart';
 import '../profile/profile_screen.dart';
+import '../transactions/transactions_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -40,12 +41,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _openProfile() {
-    Navigator.of(context).push(
+  Future<void> _openProfile() async {
+    final selectedIndex = await Navigator.of(context).push<int>(
       MaterialPageRoute(
         builder: (_) => const ProfileScreen(),
       ),
     );
+    if (selectedIndex != null && mounted) {
+      setState(() => _selectedIndex = selectedIndex);
+    }
   }
 
   void _onTabSelected(int index) {
@@ -57,52 +61,46 @@ class _HomeScreenState extends State<HomeScreen> {
       _openProfile();
       return;
     }
-    if (index == 0) {
-      setState(() => _selectedIndex = 0);
-      return;
+    if (index == 0 || index == 1) setState(() => _selectedIndex = index);
+    if (index == 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Chức năng ${_titles[index]} sẽ được phát triển ở Sprint sau.')),
+      );
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Chức năng ${_titles[index]} sẽ được phát triển ở Sprint sau.',
-        ),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: canvas,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildHeader(),
-
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(
-                  16, 14, 16, 24,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildSummaryCard(),
-                    const SizedBox(height: 18),
-                    _buildSuggestionCard(),
-                    const SizedBox(height: 20),
-                    _buildRecentHeader(),
-                    const SizedBox(height: 10),
-                    _buildRecentTransactions(),
-                    const SizedBox(height: 17),
-                    _buildManualButton(),
-                  ],
-                ),
+      body: _selectedIndex == 1
+          ? TransactionsScreen(onBack: () => setState(() => _selectedIndex = 0), onProfile: _openProfile)
+          : SafeArea(
+              child: Column(
+                children: [
+                  _buildHeader(),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildSummaryCard(),
+                          const SizedBox(height: 18),
+                          _buildSuggestionCard(),
+                          const SizedBox(height: 20),
+                          _buildRecentHeader(),
+                          const SizedBox(height: 10),
+                          _buildRecentTransactions(),
+                          const SizedBox(height: 17),
+                          _buildManualButton(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
       bottomNavigationBar: _buildBottomNavigation(),
     );
   }

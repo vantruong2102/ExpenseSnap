@@ -444,9 +444,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: Row(
           children: [
             _navItem(Icons.receipt_long_outlined, 'Trang chủ', () {
-              Navigator.of(context).pop();
+              Navigator.of(context).pop(0);
             }),
-            _navItem(Icons.account_balance_wallet_outlined, 'Giao dịch', _comingSoon),
+            _navItem(Icons.account_balance_wallet_outlined, 'Giao dịch', () {
+              Navigator.of(context).pop(1);
+            }),
             _cameraNav(),
             _navItem(Icons.bar_chart_outlined, 'Thống kê', _comingSoon),
             _navItem(Icons.person, 'Cá nhân', () {}, selected: true),
