@@ -315,32 +315,35 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
                                         field.didChange(category.$1);
                                       },
                                 borderRadius: BorderRadius.circular(6),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: category.$3,
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: selected ? category.$4 : category.$4.withOpacity(0.35),
-                                      width: selected ? 1.5 : 1,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(category.$2, size: 18, color: category.$4),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        category.$1,
-                                        textAlign: TextAlign.center,
-                                        maxLines: 2,
-                                        style: TextStyle(
-                                          fontFamily: AppFonts.body,
-                                          fontSize: 9,
-                                          color: category.$4,
-                                          fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                                        ),
+                                child: Transform.rotate(
+                                  angle: const [-0.035, 0.025, -0.02, 0.03, 0.025, -0.025, 0.02, -0.03][index],
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: category.$3,
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color: selected ? category.$4 : category.$4.withOpacity(0.35),
+                                        width: selected ? 1.5 : 1,
                                       ),
-                                    ],
+                                    ),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(category.$2, size: 18, color: category.$4),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          category.$1,
+                                          textAlign: TextAlign.center,
+                                          maxLines: 2,
+                                          style: TextStyle(
+                                            fontFamily: AppFonts.body,
+                                            fontSize: 9,
+                                            color: category.$4,
+                                            fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               );
