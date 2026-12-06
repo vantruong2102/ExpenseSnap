@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
 import '../receipt_capture/receipt_capture_screen.dart';
+import 'expense_receipt_screen.dart';
 import 'manual_expense_screen.dart';
 import '../profile/profile_screen.dart';
 
@@ -73,30 +74,29 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColor: canvas,
       body: SafeArea(
         child: Column(
-          children: [
-            _buildHeader(),
-
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildSummaryCard(),
-                    const SizedBox(height: 18),
-                    _buildSuggestionCard(),
-                    const SizedBox(height: 20),
-                    _buildRecentHeader(),
-                    const SizedBox(height: 10),
-                    _buildRecentTransactions(),
-                    const SizedBox(height: 17),
-                    _buildManualButton(),
-                  ],
-                ),
+                children: [
+                  _buildHeader(),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildSummaryCard(),
+                          const SizedBox(height: 18),
+                          _buildSuggestionCard(),
+                          const SizedBox(height: 20),
+                          _buildRecentHeader(),
+                          const SizedBox(height: 10),
+                          _buildRecentTransactions(),
+                          const SizedBox(height: 17),
+                          _buildManualButton(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
       bottomNavigationBar: _buildBottomNavigation(),
     );
@@ -491,19 +491,20 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const Spacer(),
-        TextButton(
-          onPressed: () => _onTabSelected(1),
-          child: const Text(
-            'Xem t\u1ea5t c\u1ea3 \u203a',
-            style: TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: muted),
-          ),
+      TextButton(
+        onPressed: () => _onTabSelected(1),
+        child: const Text(
+          'Xem t\u1ea5t c\u1ea3 \u203a',
+          style: TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: muted),
         ),
+      ),
       ],
     );
   }
 
   Widget _buildRecentTransactions() {
-    final recent = _expenses.take(5).toList();
+    final sortedExpenses = _expenses.toList()..sort((a, b) => b.date.compareTo(a.date));
+    final recent = sortedExpenses.take(5).toList();
     return Container(
       width: double.infinity,
       padding: EdgeInsets.symmetric(horizontal: 14, vertical: recent.isEmpty ? 28 : 8),
@@ -568,28 +569,37 @@ class _HomeScreenState extends State<HomeScreen> {
     final subtitle = expense.note.trim().isEmpty
         ? _formatDate(expense.date)
         : _formatDate(expense.date) + ' \u00b7 ' + expense.note.trim();
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-      leading: CircleAvatar(
-        radius: 19,
-        backgroundColor: categoryStyle.$2,
-        child: Icon(categoryStyle.$1, size: 19, color: categoryStyle.$3),
-      ),
-      title: Text(
-        expense.category,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontFamily: AppFonts.body, fontSize: 13, fontWeight: FontWeight.w600, color: ink),
-      ),
-      subtitle: Text(
-        subtitle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontFamily: AppFonts.body, fontSize: 10, color: muted),
-      ),
-      trailing: Text(
-        '- ' + _formatVnd(expense.amount) + ' \u0111',
-        style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 11, fontWeight: FontWeight.bold, color: red),
+    return Material(
+      color: paper,
+      child: ListTile(
+        onTap: () async {
+          final updated = await Navigator.of(context).push<bool>(
+            MaterialPageRoute(builder: (_) => ExpenseReceiptScreen(expense: expense)),
+          );
+          if (updated == true && mounted) await _loadExpenses();
+        },
+        contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+        leading: CircleAvatar(
+          radius: 19,
+          backgroundColor: categoryStyle.$2,
+          child: Icon(categoryStyle.$1, size: 19, color: categoryStyle.$3),
+        ),
+        title: Text(
+          expense.category,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontFamily: AppFonts.body, fontSize: 13, fontWeight: FontWeight.w600, color: ink),
+        ),
+        subtitle: Text(
+          subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontFamily: AppFonts.body, fontSize: 10, color: muted),
+        ),
+        trailing: Text(
+          '- ' + _formatVnd(expense.amount) + ' \u0111',
+          style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 11, fontWeight: FontWeight.bold, color: red),
+        ),
       ),
     );
   }
