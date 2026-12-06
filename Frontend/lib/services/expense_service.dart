@@ -197,18 +197,17 @@ class ExpenseService {
     }
   }
 
-  Future<void> deleteExpense(ExpenseEntry expense) async {
+  Future<void> deleteExpense({required String expenseId, String? receiptImageUrl}) async {
     final user = _auth.currentUser;
     if (user == null) throw StateError('Vui lòng đăng nhập để xóa khoản chi.');
 
-    await _firestore.collection('users').doc(user.uid).collection('expenses').doc(expense.id).delete();
+    await _firestore.collection('users').doc(user.uid).collection('expenses').doc(expenseId).delete();
 
-    final imageUrl = expense.receiptImageUrl;
-    if (imageUrl != null && imageUrl.isNotEmpty) {
+    if (receiptImageUrl != null && receiptImageUrl.isNotEmpty) {
       try {
-        await _storage.refFromURL(imageUrl).delete();
+        await _storage.refFromURL(receiptImageUrl).delete();
       } on FirebaseException {
-        // The expense is deleted; a missing receipt image needs no further action.
+        // The expense is deleted; ignore a missing or already-removed image.
       }
     }
   }

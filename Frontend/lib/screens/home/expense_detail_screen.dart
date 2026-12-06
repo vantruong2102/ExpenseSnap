@@ -4,10 +4,17 @@ import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
 import 'manual_expense_screen.dart';
 
-class ExpenseDetailScreen extends StatelessWidget {
+class ExpenseDetailScreen extends StatefulWidget {
   const ExpenseDetailScreen({super.key, required this.expense});
 
   final ExpenseEntry expense;
+
+  @override
+  State<ExpenseDetailScreen> createState() => _ExpenseDetailScreenState();
+}
+
+class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
+  bool _deleting = false;
 
   static const _red = Color(0xFFBA3A2A);
   static const _ink = Color(0xFF302923);
@@ -34,16 +41,86 @@ class ExpenseDetailScreen extends StatelessWidget {
     _ => (Icons.more_horiz, const Color(0xFFEFEEEB), const Color(0xFF655F58)),
   };
 
-  String get _shortId => expense.id.length > 8 ? expense.id.substring(0, 8).toUpperCase() : expense.id.toUpperCase();
+  String get _shortId => widget.expense.id.length > 8
+      ? widget.expense.id.substring(0, 8).toUpperCase()
+      : widget.expense.id.toUpperCase();
 
   Future<void> _editExpense(BuildContext context) async {
     final updated = await Navigator.of(context)
-        .push<bool>(MaterialPageRoute(builder: (_) => ManualExpenseScreen(expense: expense)));
+        .push<bool>(MaterialPageRoute(builder: (_) => ManualExpenseScreen(expense: widget.expense)));
     if (updated == true && context.mounted) Navigator.of(context).pop(true);
+  }
+
+  Future<void> _deleteExpense(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFFFFFDF9),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        titleTextStyle: const TextStyle(
+          fontFamily: AppFonts.body,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: _ink,
+        ),
+        contentTextStyle: const TextStyle(fontFamily: AppFonts.body, fontSize: 13, height: 1.45, color: _ink),
+        actionsAlignment: MainAxisAlignment.spaceBetween,
+        actionsPadding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+        buttonPadding: EdgeInsets.zero,
+        actionsOverflowButtonSpacing: 8,
+        title: const Text('Xóa khoản chi?'),
+        content: const Text('Bạn có chắc muốn xóa khoản chi này không?'),
+        actions: [
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: _ink,
+              minimumSize: const Size(132, 44),
+              maximumSize: const Size(132, 44),
+              side: const BorderSide(color: Color(0xFFE8E1D8)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: _red,
+              minimumSize: const Size(132, 44),
+              maximumSize: const Size(132, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Xác nhận xóa'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _deleting = true);
+    try {
+      await ExpenseService().deleteExpense(
+        expenseId: widget.expense.id,
+        receiptImageUrl: widget.expense.receiptImageUrl,
+      );
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop(true);
+      messenger.showSnackBar(const SnackBar(content: Text('Đã xóa khoản chi thành công.')));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không thể xóa khoản chi. Vui lòng thử lại.')),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final expense = widget.expense;
     final imageUrl = expense.receiptImageUrl;
     final category = _categoryStyle(expense.categoryType);
     return Scaffold(
@@ -66,7 +143,11 @@ class ExpenseDetailScreen extends StatelessWidget {
       ),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: FilledButton.icon(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
           onPressed: () => _editExpense(context),
           icon: const Icon(Icons.edit_outlined),
           label: const Text('Sửa phiếu chi'),
@@ -76,6 +157,21 @@ class ExpenseDetailScreen extends StatelessWidget {
             side: const BorderSide(color: Color(0xFFE8E1D8)),
             elevation: 0,
           ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _deleting ? null : () => _deleteExpense(context),
+              icon: _deleting
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.delete_outline, size: 17),
+              label: Text(_deleting ? 'Đang xóa...' : 'Xóa khoản chi này'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _red,
+                side: const BorderSide(color: Color(0xFFE9B9AE)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+              ),
+            ),
+          ],
         ),
       ),
       body: ListView(
