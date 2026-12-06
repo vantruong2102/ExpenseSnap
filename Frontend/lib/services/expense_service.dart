@@ -211,6 +211,58 @@ class ExpenseService {
     }
   }
 
+  /// US-17 (EX-33): xóa khoản chi cùng ảnh hóa đơn đính kèm (bản ghi + file ở receipt-service).
+  ///
+  /// Xóa ảnh TRƯỚC rồi mới xóa khoản chi, để không bao giờ còn ảnh mồ côi:
+  /// - Xóa ảnh lỗi (mất mạng, máy chủ lỗi): ném [ReceiptDeleteException], khoản chi giữ nguyên, gọi lại để thử lại.
+  /// - Ảnh đã không còn (404): coi như đã xóa, tiếp tục xóa khoản chi.
+  /// - Ảnh cũ ở Firebase Storage (trước EX-32): xóa nếu được, lỗi chỉ ghi log.
+  /// Khoản chi không tồn tại (đã bị xóa) thì không làm gì. Chưa đăng nhập: [StateError].
+  ///
+  /// Giao diện xóa (nút + hộp thoại xác nhận) thuộc US-11 (EX-26).
+  Future<void> deleteExpense(String expenseId) async {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('Vui lòng đăng nhập để xóa khoản chi.');
+
+    final expenseRef = _firestore.collection('users').doc(user.uid).collection('expenses').doc(expenseId);
+    final snapshot = await expenseRef.get();
+    final data = snapshot.data();
+    if (!snapshot.exists || data == null) return;
+
+    final imageUrl = data['receipt_image_url']?.toString();
+    final receiptId = (data['receipt_id'] as num?)?.toInt() ?? ReceiptService.receiptIdFromImageUrl(imageUrl);
+    if (receiptId != null) {
+      try {
+        await _receiptService.deleteReceipt(receiptId);
+      } on ApiException catch (error) {
+        debugPrint('Không xóa được hóa đơn #$receiptId của khoản chi $expenseId: $error');
+        throw ReceiptDeleteException(error.message);
+      }
+    } else if (imageUrl != null && imageUrl.isNotEmpty) {
+      await _deletePreviousImageQuietly(imageUrl);
+    }
+
+    await expenseRef.delete();
+  }
+
+  /// US-17 (EX-33): dọn ảnh hóa đơn mồ côi (khoản chi đã bị xóa nhưng ảnh còn, ví dụ xóa ảnh cũ thất bại).
+  ///
+  /// Lấy danh sách khoản chi từ máy chủ (không dùng bộ nhớ đệm offline, tránh xóa nhầm ảnh của khoản chi
+  /// chưa đồng bộ về máy) rồi gửi cho receipt-service đối chiếu. Trả về số ảnh đã xóa; lỗi được ném ra.
+  Future<int> cleanupOrphanReceipts() async {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('Vui lòng đăng nhập để dọn ảnh hóa đơn.');
+
+    final snapshot = await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .collection('expenses')
+        .get(const GetOptions(source: Source.server));
+    final deleted = await _receiptService.reconcileReceipts(snapshot.docs.map((doc) => doc.id).toList());
+    if (deleted > 0) debugPrint('Đã dọn $deleted ảnh hóa đơn mồ côi.');
+    return deleted;
+  }
+
   Future<Receipt> _uploadReceiptImage(Uint8List bytes, String? contentType, String expenseId) async {
     try {
       return await _receiptService.uploadReceiptBytes(bytes, contentType: contentType, expenseId: expenseId);
@@ -259,6 +311,18 @@ class ReceiptUploadException implements Exception {
   final String detail;
 
   String get message => 'Không tải được ảnh hóa đơn. $detail';
+
+  @override
+  String toString() => message;
+}
+
+/// Xóa ảnh hóa đơn thất bại nên khoản chi CHƯA bị xóa (không để lại ảnh mồ côi); có thể thử lại.
+class ReceiptDeleteException implements Exception {
+  const ReceiptDeleteException(this.detail);
+
+  final String detail;
+
+  String get message => 'Không xóa được ảnh hóa đơn nên chưa xóa khoản chi. $detail';
 
   @override
   String toString() => message;

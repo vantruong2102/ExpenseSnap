@@ -80,6 +80,21 @@ class ReceiptService {
     if (response.statusCode != 204 && response.statusCode != 404) throw ApiException.fromResponse(response);
   }
 
+  /// US-17 (EX-33): dọn ảnh mồ côi. Gửi id các khoản chi còn tồn tại; receipt-service xóa ảnh (bản ghi + file)
+  /// gắn với khoản chi không còn trong danh sách và đã tải lên quá 10 phút. Trả về số ảnh đã xóa.
+  Future<int> reconcileReceipts(List<String> existingExpenseIds) async {
+    final response = await _sendAuthorized(
+      (token) => _client.post(
+        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.receipts}reconcile/'),
+        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+        body: jsonEncode({'expense_ids': existingExpenseIds}),
+      ),
+    );
+    if (response.statusCode != 200) throw ApiException.fromResponse(response);
+    final body = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return body['deleted'] as int;
+  }
+
   /// Tải nội dung ảnh hóa đơn qua đường dẫn có kiểm tra quyền (tự lấy JWT mới khi hết hạn).
   Future<Uint8List> downloadImage(String imagePath) async {
     final response = await _sendAuthorized(
