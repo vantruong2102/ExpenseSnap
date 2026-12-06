@@ -7,6 +7,7 @@ import '../receipt_capture/receipt_capture_screen.dart';
 import 'expense_receipt_screen.dart';
 import 'manual_expense_screen.dart';
 import '../profile/profile_screen.dart';
+import '../statistics/statistics_screen.dart';
 import '../transactions/transactions_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -65,11 +66,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _openProfile();
       return;
     }
-    if (index == 0 || index == 1) setState(() => _selectedIndex = index);
-    if (index == 3) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Chức năng ${_titles[index]} sẽ được phát triển ở Sprint sau.')));
-    }
+    if (index == 0 || index == 1 || index == 3) setState(() => _selectedIndex = index);
   }
 
   @override
@@ -81,6 +78,11 @@ class _HomeScreenState extends State<HomeScreen> {
               onBack: () => setState(() => _selectedIndex = 0),
               onProfile: _openProfile,
               onCapture: _openReceiptCapture,
+            )
+          : _selectedIndex == 3
+          ? StatisticsScreen(
+              expenseService: _expenseService,
+              onBack: () => setState(() => _selectedIndex = 0),
             )
           : SafeArea(
               child: Column(
