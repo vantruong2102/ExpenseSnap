@@ -2,13 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
+import '../../services/receipt_service.dart';
 import '../../widgets/receipt_image.dart';
+import '../receipt_viewer/receipt_viewer_screen.dart';
 import 'manual_expense_screen.dart';
 
 class ExpenseDetailScreen extends StatelessWidget {
-  const ExpenseDetailScreen({super.key, required this.expense});
+  const ExpenseDetailScreen({super.key, required this.expense, this.receiptService});
 
   final ExpenseEntry expense;
+
+  /// Dùng để tải ảnh hóa đơn (cần JWT); truyền vào khi test.
+  final ReceiptService? receiptService;
 
   static const _red = Color(0xFFBA3A2A);
   static const _ink = Color(0xFF302923);
@@ -92,7 +97,7 @@ class ExpenseDetailScreen extends StatelessWidget {
             ),
             child: Column(
               children: [
-                _receiptImage(imageUrl),
+                _receiptImage(context, imageUrl),
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -158,18 +163,43 @@ class ExpenseDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _receiptImage(String? imageUrl) => ClipRRect(
+  // EX-39: chạm ảnh để xem toàn màn hình; không có ảnh thì hiện khung "Không có ảnh"
+  Widget _receiptImage(BuildContext context, String? imageUrl) => ClipRRect(
     borderRadius: BorderRadius.circular(5),
     child: SizedBox(
       width: double.infinity,
       height: 205,
       child: imageUrl != null && imageUrl.isNotEmpty
-          ? ReceiptImage(
-              imageUrl: imageUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (context) => _imagePlaceholder('Không tải được ảnh hóa đơn'),
+          ? Semantics(
+              button: true,
+              label: 'Xem ảnh hóa đơn toàn màn hình',
+              child: GestureDetector(
+                onTap: () => ReceiptViewerScreen.open(context, imageUrl, receiptService: receiptService),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ReceiptImage(
+                      imageUrl: imageUrl,
+                      fit: BoxFit.cover,
+                      receiptService: receiptService,
+                      errorBuilder: (context) => _imagePlaceholder('Không tải được ảnh hóa đơn'),
+                    ),
+                    const Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                        child: Padding(
+                          padding: EdgeInsets.all(6),
+                          child: Icon(Icons.zoom_out_map, size: 16, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             )
-          : _imagePlaceholder('Chưa có ảnh hóa đơn'),
+          : _imagePlaceholder('Không có ảnh'),
     ),
   );
 
