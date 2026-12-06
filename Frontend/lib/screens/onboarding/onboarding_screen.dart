@@ -4,90 +4,136 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../login/login_screen.dart';
 
 /// First launch introduction, styled to match the supplied ExpenseSnap mockup.
-class OnboardingScreen extends StatelessWidget {
+class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
 
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
   static const _red = Color(0xFFD94332);
   static const _ink = Color(0xFF302923);
   static const _muted = Color(0xFF93877E);
   static const _canvas = Color(0xFFF4F0E8);
+  bool _dragging = false;
+  double _dragOffset = 0;
 
   Future<void> _continue(BuildContext context) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setBool('onboarding_seen_v1', true);
     if (!context.mounted) return;
-    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const LoginScreen()));
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 280),
+        pageBuilder: (_, _, _) => const LoginScreen(),
+        transitionsBuilder: (_, animation, _, child) => SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0.12, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+          child: FadeTransition(opacity: animation, child: child),
+        ),
+      ),
+    );
+  }
+
+  void _dragUpdate(DragUpdateDetails details) {
+    final width = MediaQuery.sizeOf(context).width;
+    setState(() {
+      _dragging = true;
+      _dragOffset = (_dragOffset + details.delta.dx).clamp(-width, 0);
+    });
+  }
+
+  void _dragEnd(DragEndDetails details) {
+    final width = MediaQuery.sizeOf(context).width;
+    final goNext = _dragOffset < -width * 0.22 || (details.primaryVelocity ?? 0) < -500;
+    setState(() {
+      _dragging = false;
+      _dragOffset = goNext ? -width : 0;
+    });
+    if (goNext) _continue(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _canvas,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight - 24),
-                child: Column(
-                  children: [
-                    _topBar(),
-                    const SizedBox(height: 14),
-                    const _ReceiptIllustration(),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Chụp hóa đơn, nhớ chi tiêu\nbằng hình ảnh',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 16, height: 1.2, fontWeight: FontWeight.w800, color: _ink),
-                    ),
-                    const SizedBox(height: 7),
-                    const Text(
-                      'Lưu giữ mọi khoản khác chi tiêu sinh viên & người đi làm qua từng bức ảnh hóa đơn mộc mạc.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 10, height: 1.4, color: _muted),
-                    ),
-                    const SizedBox(height: 22),
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+    return GestureDetector(
+      onHorizontalDragUpdate: _dragUpdate,
+      onHorizontalDragEnd: _dragEnd,
+      child: AnimatedContainer(
+        duration: _dragging ? Duration.zero : const Duration(milliseconds: 230),
+        curve: Curves.easeOutCubic,
+        transform: Matrix4.translationValues(_dragOffset, 0, 0),
+        child: Scaffold(
+          backgroundColor: _canvas,
+          body: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: constraints.maxHeight - 24),
+                    child: Column(
                       children: [
-                        _PageDot(active: true),
-                        SizedBox(width: 7),
-                        _PageDot(),
-                        SizedBox(width: 7),
-                        _PageDot(),
+                        _topBar(),
+                        const SizedBox(height: 14),
+                        const _ReceiptIllustration(),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Chụp hóa đơn, nhớ chi tiêu\nbằng hình ảnh',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 16, height: 1.2, fontWeight: FontWeight.w800, color: _ink),
+                        ),
+                        const SizedBox(height: 7),
+                        const Text(
+                          'Lưu giữ mọi khoản khác chi tiêu sinh viên & người đi làm qua từng bức ảnh hóa đơn mộc mạc.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 10, height: 1.4, color: _muted),
+                        ),
+                        const SizedBox(height: 22),
+                        const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            _PageDot(active: true),
+                            SizedBox(width: 7),
+                            _PageDot(),
+                            SizedBox(width: 7),
+                            _PageDot(),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: FilledButton(
+                            onPressed: () => _continue(context),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _red,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+                              elevation: 2,
+                            ),
+                            child: const Text('Tiếp tục  →', style: TextStyle(fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                        const SizedBox(height: 11),
+                        const Text(
+                          'EXPENSESNAP · VÍ TIỀN MINH BẠCH',
+                          style: TextStyle(
+                            fontFamily: 'SpaceMono',
+                            fontSize: 8,
+                            letterSpacing: 1,
+                            color: Color(0xFFB1A89F),
+                          ),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 18),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: FilledButton(
-                        onPressed: () => _continue(context),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _red,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
-                          elevation: 2,
-                        ),
-                        child: const Text('Tiếp tục  →', style: TextStyle(fontWeight: FontWeight.bold)),
-                      ),
-                    ),
-                    const SizedBox(height: 11),
-                    const Text(
-                      'EXPENSESNAP · VÍ TIỀN MINH BẠCH',
-                      style: TextStyle(
-                        fontFamily: 'SpaceMono',
-                        fontSize: 8,
-                        letterSpacing: 1,
-                        color: Color(0xFFB1A89F),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
+                  ),
+                );
+              },
+            ),
+          ),
         ),
       ),
     );

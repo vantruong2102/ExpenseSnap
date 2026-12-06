@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
+import '../../services/monthly_budget_service.dart';
 import '../receipt_capture/receipt_capture_screen.dart';
 import 'expense_receipt_screen.dart';
 import 'manual_expense_screen.dart';
@@ -19,7 +20,10 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
   final _expenseService = ExpenseService();
+  final _budgetService = MonthlyBudgetService();
   List<ExpenseEntry> _expenses = [];
+  double? _monthlyBudget;
+  bool _loadingBudget = true;
   bool _loadingExpenses = true;
   bool _expenseLoadFailed = false;
 
@@ -82,6 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onBack: () => setState(() => _selectedIndex = 0),
               onProfile: _openProfile,
               onCapture: _openReceiptCapture,
+              onExpensesChanged: _loadExpenses,
             )
           : SafeArea(
               child: Column(
@@ -117,6 +122,21 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadExpenses();
+    _loadMonthlyBudget();
+  }
+
+  Future<void> _loadMonthlyBudget() async {
+    try {
+      final settings = await _budgetService.load();
+      if (!mounted) return;
+      setState(() {
+        _monthlyBudget = settings.monthlyLimit;
+        _loadingBudget = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingBudget = false);
+    }
   }
 
   Future<void> _loadExpenses() async {
@@ -295,9 +315,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              const Text(
-                'Mục tiêu: chưa đặt',
-                style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
+              Text(
+                _loadingBudget
+                    ? 'Mục tiêu: ...'
+                    : _monthlyBudget == null
+                    ? 'Mục tiêu: chưa đặt'
+                    : 'Mục tiêu: ${_formatVnd(_monthlyBudget!)} đ',
+                style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
               ),
             ],
           ),
@@ -313,7 +337,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               Text(
-                peakAmount == 0 ? 'Chưa có dữ liệu' : 'Đỉnh: ${_formatCompactVnd(peakAmount)} (${weekdays[weekDates[peakIndex].weekday - 1]})',
+                peakAmount == 0
+                    ? 'Chưa có dữ liệu'
+                    : 'Đỉnh: ${_formatCompactVnd(peakAmount)} (${weekdays[weekDates[peakIndex].weekday - 1]})',
                 style: const TextStyle(fontFamily: AppFonts.body, fontSize: 9, color: muted),
               ),
             ],
@@ -354,7 +380,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: red, fontWeight: FontWeight.bold),
                   )
                 else if (isToday)
-                  const Text('H.nay', style: TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: red))
+                  const Text(
+                    'H.nay',
+                    style: TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: red),
+                  )
                 else
                   const SizedBox(height: 10),
                 Tooltip(
@@ -667,7 +696,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontFamily: AppFonts.body, fontSize: 13, fontWeight: FontWeight.w700, color: ink),
+                    style: const TextStyle(
+                      fontFamily: AppFonts.body,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: ink,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -687,7 +721,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     text: '- ${_formatVnd(expense.amount)}',
                     style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 10, fontWeight: FontWeight.bold),
                   ),
-                  const TextSpan(text: ' đ', style: TextStyle(fontFamily: AppFonts.body, fontSize: 10, fontWeight: FontWeight.bold)),
+                  const TextSpan(
+                    text: ' đ',
+                    style: TextStyle(fontFamily: AppFonts.body, fontSize: 10, fontWeight: FontWeight.bold),
+                  ),
                 ],
               ),
               textAlign: TextAlign.right,

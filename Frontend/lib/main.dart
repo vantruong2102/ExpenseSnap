@@ -5,8 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/theme/app_theme.dart';
 import 'firebase_options.dart';
 import 'screens/login/login_screen.dart';
-import 'screens/home/home_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
+import 'screens/budget/post_login_gate.dart';
 import 'services/auth_service.dart';
 
 Future<void> main() async {
@@ -61,7 +61,7 @@ class _SessionGateState extends State<SessionGate> {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
 
-        if (snapshot.data == true) return const HomeScreen();
+        if (snapshot.data == true) return const PostLoginGate();
         return FutureBuilder<bool>(
           future: _onboardingSeenFuture,
           builder: (context, onboardingSnapshot) {

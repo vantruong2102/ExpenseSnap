@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -6,7 +5,8 @@ import '../../core/theme/app_theme.dart';
 import '../../services/api_exception.dart';
 import '../../services/login_service.dart';
 import '../../widgets/washi_tape.dart';
-import '../home/home_screen.dart';
+import '../budget/post_login_gate.dart';
+import '../onboarding/onboarding_screen.dart';
 import 'password_reset_screen.dart';
 import '../register/register_screen.dart';
 
@@ -26,6 +26,8 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
   bool _hidePassword = true;
   bool _rememberMe = false;
+  bool _backSwipeActive = false;
+  double _backSwipeDistance = 0;
 
   static const Color red = Color(0xFFD94332);
   static const Color dark = Color(0xFF292522);
@@ -41,17 +43,42 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _message(String value) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(value)),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
 
   void _goHome() {
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (_) => const HomeScreen(),
+    Navigator.of(context)
+        .pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const PostLoginGate()), (route) => false);
+  }
+
+  void _handleBackSwipeStart(DragStartDetails details) {
+    _backSwipeActive = details.localPosition.dx <= 36;
+    _backSwipeDistance = 0;
+  }
+
+  void _handleBackSwipeUpdate(DragUpdateDetails details) {
+    if (_backSwipeActive && details.delta.dx > 0) {
+      _backSwipeDistance += details.delta.dx;
+    }
+  }
+
+  void _handleBackSwipeEnd(DragEndDetails details) {
+    final shouldReturn = _backSwipeActive && (_backSwipeDistance >= 90 || (details.primaryVelocity ?? 0) > 500);
+    _backSwipeActive = false;
+    if (!shouldReturn || !mounted) return;
+
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 280),
+        pageBuilder: (_, _, _) => const OnboardingScreen(),
+        transitionsBuilder: (_, animation, _, child) => SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(-0.12, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+          child: FadeTransition(opacity: animation, child: child),
+        ),
       ),
-      (route) => false,
     );
   }
 
@@ -61,10 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _loading = true);
 
     try {
-      await _loginService.loginWithEmail(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-      );
+      await _loginService.loginWithEmail(email: _emailController.text.trim(), password: _passwordController.text);
 
       if (!mounted) return;
       _goHome();
@@ -73,9 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       String message = 'Đăng nhập thất bại';
 
-      if (e.code == 'invalid-credential' ||
-          e.code == 'wrong-password' ||
-          e.code == 'user-not-found') {
+      if (e.code == 'invalid-credential' || e.code == 'wrong-password' || e.code == 'user-not-found') {
         message = 'Email hoặc mật khẩu không chính xác';
       } else if (e.code == 'invalid-email') {
         message = 'Email không hợp lệ';
@@ -122,64 +144,53 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: background,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: 18,
-              ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight - 36,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: 390,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            _receipt(),
-                            const Positioned(
-                              top: -10,
-                              left: 0,
-                              right: 0,
-                              child: Center(
-                                child: WashiTape(
-                                  label: 'EXPENSESNAP',
-                                ),
+    return GestureDetector(
+      onHorizontalDragStart: _handleBackSwipeStart,
+      onHorizontalDragUpdate: _handleBackSwipeUpdate,
+      onHorizontalDragEnd: _handleBackSwipeEnd,
+      child: Scaffold(
+        backgroundColor: background,
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight - 36),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 390),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              _receipt(),
+                              const Positioned(
+                                top: -10,
+                                left: 0,
+                                right: 0,
+                                child: Center(child: WashiTape(label: 'EXPENSESNAP')),
                               ),
-                            ),
-                          ],
-                        ),
-                        const _TornPaper(),
-                        const SizedBox(height: 22),
-                        _registerLink(),
-                        const SizedBox(height: 5),
-                        const Text(
-                          '• BẢN QUYỀN THUỘC TIẾT KIỆM •',
-                          style: TextStyle(
-                            fontFamily: AppFonts.mono,
-                            fontSize: 9,
-                            letterSpacing: 0.6,
-                            color: grey,
+                            ],
                           ),
-                        ),
-                      ],
+                          const _TornPaper(),
+                          const SizedBox(height: 22),
+                          _registerLink(),
+                          const SizedBox(height: 5),
+                          const Text(
+                            '• BẢN QUYỀN THUỘC TIẾT KIỆM •',
+                            style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, letterSpacing: 0.6, color: grey),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -191,12 +202,8 @@ class _LoginScreenState extends State<LoginScreen> {
       padding: const EdgeInsets.fromLTRB(22, 25, 22, 23),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(9),
-        ),
-        border: Border.all(
-          color: const Color(0xFFEAE6DF),
-        ),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(9)),
+        border: Border.all(color: const Color(0xFFEAE6DF)),
         boxShadow: AppTheme.cardShadow,
       ),
       child: Form(
@@ -204,7 +211,6 @@ class _LoginScreenState extends State<LoginScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            
             _brand(),
             const SizedBox(height: 20),
             _stamp(),
@@ -228,9 +234,9 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-//  Widget _receiptHeader() {
-//   return const SizedBox.shrink();
-// }
+  //  Widget _receiptHeader() {
+  //   return const SizedBox.shrink();
+  // }
 
   Widget _brand() {
     return Column(
@@ -241,15 +247,8 @@ class _LoginScreenState extends State<LoginScreen> {
             Container(
               width: 31,
               height: 35,
-              decoration: BoxDecoration(
-                color: red,
-                borderRadius: BorderRadius.circular(3),
-              ),
-              child: const Icon(
-                Icons.receipt_long,
-                color: Colors.white,
-                size: 22,
-              ),
+              decoration: BoxDecoration(color: red, borderRadius: BorderRadius.circular(3)),
+              child: const Icon(Icons.receipt_long, color: Colors.white, size: 22),
             ),
             const SizedBox(width: 7),
             const Text.rich(
@@ -278,20 +277,13 @@ class _LoginScreenState extends State<LoginScreen> {
         const Text(
           'Mở sổ chi tiêu của bạn',
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: dark,
-          ),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: dark),
         ),
         const SizedBox(height: 4),
         const Text(
           'Nhập thông tin xác thực để mở nhật ký thu chi',
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 10,
-            color: grey,
-          ),
+          style: TextStyle(fontSize: 10, color: grey),
         ),
       ],
     );
@@ -302,10 +294,7 @@ class _LoginScreenState extends State<LoginScreen> {
       child: Transform.rotate(
         angle: -0.045,
         child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 6,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             border: Border.all(color: red),
             borderRadius: BorderRadius.circular(2),
@@ -325,84 +314,40 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _fieldTitle(
-    String number,
-    String title,
-    String description,
-  ) {
+  Widget _fieldTitle(String number, String title, String description) {
     return Row(
       children: [
         Text(
           '$number.',
-          style: const TextStyle(
-            fontFamily: AppFonts.mono,
-            fontSize: 10,
-            fontWeight: FontWeight.bold,
-            color: red,
-          ),
+          style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 10, fontWeight: FontWeight.bold, color: red),
         ),
         const SizedBox(width: 6),
         Text(
           title,
-          style: const TextStyle(
-            fontFamily: AppFonts.mono,
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: dark,
-          ),
+          style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 12, fontWeight: FontWeight.bold, color: dark),
         ),
         const Spacer(),
         Flexible(
           child: Text(
             description,
             textAlign: TextAlign.right,
-            style: const TextStyle(
-              fontFamily: AppFonts.mono,
-              fontSize: 9,
-              color: grey,
-            ),
+            style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: grey),
           ),
         ),
       ],
     );
   }
 
-  InputDecoration _inputDecoration(
-    String hint,
-    IconData? icon,
-  ) {
+  InputDecoration _inputDecoration(String hint, IconData? icon) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(
-        fontFamily: AppFonts.mono,
-        fontSize: 12,
-        color: Color(0xFFB6B0A9),
-      ),
-      suffixIcon: icon == null
-          ? null
-          : Icon(
-              icon,
-              size: 18,
-              color: grey,
-            ),
-      contentPadding: const EdgeInsets.symmetric(
-        vertical: 11,
-      ),
-      enabledBorder: const UnderlineInputBorder(
-        borderSide: BorderSide(color: line),
-      ),
-      focusedBorder: const UnderlineInputBorder(
-        borderSide: BorderSide(
-          color: red,
-          width: 1.4,
-        ),
-      ),
-      errorBorder: const UnderlineInputBorder(
-        borderSide: BorderSide(color: red),
-      ),
-      focusedErrorBorder: const UnderlineInputBorder(
-        borderSide: BorderSide(color: red),
-      ),
+      hintStyle: const TextStyle(fontFamily: AppFonts.mono, fontSize: 12, color: Color(0xFFB6B0A9)),
+      suffixIcon: icon == null ? null : Icon(icon, size: 18, color: grey),
+      contentPadding: const EdgeInsets.symmetric(vertical: 11),
+      enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: line)),
+      focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: red, width: 1.4)),
+      errorBorder: const UnderlineInputBorder(borderSide: BorderSide(color: red)),
+      focusedErrorBorder: const UnderlineInputBorder(borderSide: BorderSide(color: red)),
     );
   }
 
@@ -416,14 +361,8 @@ class _LoginScreenState extends State<LoginScreen> {
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
-          style: const TextStyle(
-            fontFamily: AppFonts.mono,
-            fontSize: 12,
-          ),
-          decoration: _inputDecoration(
-            'tri.nguyen@email.com',
-            Icons.mail_outline,
-          ),
+          style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 12),
+          decoration: _inputDecoration('tri.nguyen@email.com', Icons.mail_outline),
           validator: (value) {
             if (value == null || value.trim().isEmpty) {
               return 'Vui lòng nhập Email';
@@ -447,19 +386,11 @@ class _LoginScreenState extends State<LoginScreen> {
         TextFormField(
           controller: _passwordController,
           obscureText: _hidePassword,
-          style: const TextStyle(
-            fontFamily: AppFonts.mono,
-            fontSize: 12,
-          ),
-          decoration: _inputDecoration(
-            '••••••••',
-            null,
-          ).copyWith(
+          style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 12),
+          decoration: _inputDecoration('••••••••', null).copyWith(
             suffixIcon: IconButton(
               icon: Icon(
-                _hidePassword
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
+                _hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
                 size: 18,
                 color: grey,
               ),
@@ -502,38 +433,21 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
         const SizedBox(width: 6),
-        const Text(
-          'Ghi nhớ đăng nhập',
-          style: TextStyle(
-            fontSize: 10,
-            color: grey,
-          ),
-        ),
+        const Text('Ghi nhớ đăng nhập', style: TextStyle(fontSize: 10, color: grey)),
         const Spacer(),
         TextButton(
           onPressed: () async {
-            final passwordChanged = await Navigator.of(context).push<bool>(
-              MaterialPageRoute(builder: (_) => const PasswordResetScreen()),
-            );
+            final passwordChanged = await Navigator.of(context)
+                .push<bool>(MaterialPageRoute(builder: (_) => const PasswordResetScreen()));
             if (passwordChanged == true && mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Mật khẩu đã được cập nhật. Hãy đăng nhập lại.'),
-                ),
-              );
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(const SnackBar(content: Text('Mật khẩu đã được cập nhật. Hãy đăng nhập lại.')));
             }
           },
-          style: TextButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: const Size(0, 30),
-          ),
+          style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 30)),
           child: const Text(
             'Quên mật khẩu?',
-            style: TextStyle(
-              color: red,
-              fontSize: 10,
-              decoration: TextDecoration.underline,
-            ),
+            style: TextStyle(color: red, fontSize: 10, decoration: TextDecoration.underline),
           ),
         ),
       ],
@@ -548,30 +462,19 @@ class _LoginScreenState extends State<LoginScreen> {
         style: FilledButton.styleFrom(
           backgroundColor: red,
           foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(6),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         ),
         child: _loading
             ? const SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(
-                  color: Colors.white,
-                  strokeWidth: 2,
-                ),
+                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
               )
             : const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    'Đăng nhập',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
-                  ),
+                  Text('Đăng nhập', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   SizedBox(width: 6),
                   Icon(Icons.arrow_forward, size: 17),
                 ],
@@ -583,23 +486,15 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _orDivider() {
     return const Row(
       children: [
-        Expanded(
-          child: Divider(color: line),
-        ),
+        Expanded(child: Divider(color: line)),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: 15),
           child: Text(
             'HOẶC',
-            style: TextStyle(
-              fontFamily: AppFonts.mono,
-              fontSize: 10,
-              color: grey,
-            ),
+            style: TextStyle(fontFamily: AppFonts.mono, fontSize: 10, color: grey),
           ),
         ),
-        Expanded(
-          child: Divider(color: line),
-        ),
+        Expanded(child: Divider(color: line)),
       ],
     );
   }
@@ -612,29 +507,17 @@ class _LoginScreenState extends State<LoginScreen> {
         style: OutlinedButton.styleFrom(
           foregroundColor: dark,
           side: const BorderSide(color: line),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(7),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
         ),
         child: const Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
               'G',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 19,
-                color: Color(0xFF4285F4),
-              ),
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 19, color: Color(0xFF4285F4)),
             ),
             SizedBox(width: 12),
-            Text(
-              'Tiếp tục với Google',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 12,
-              ),
-            ),
+            Text('Tiếp tục với Google', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
           ],
         ),
       ),
@@ -644,29 +527,17 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _footer() {
     return const Row(
       children: [
-        Icon(
-          Icons.lock_outline,
-          size: 12,
-          color: grey,
-        ),
+        Icon(Icons.lock_outline, size: 12, color: grey),
         SizedBox(width: 5),
         Expanded(
           child: Text(
             'Bảo mật ưu tiên chất lượng',
-            style: TextStyle(
-              fontFamily: AppFonts.mono,
-              fontSize: 9,
-              color: grey,
-            ),
+            style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: grey),
           ),
         ),
         Text(
           'VN',
-          style: TextStyle(
-            fontFamily: AppFonts.mono,
-            fontSize: 10,
-            color: grey,
-          ),
+          style: TextStyle(fontFamily: AppFonts.mono, fontSize: 10, color: grey),
         ),
       ],
     );
@@ -676,28 +547,14 @@ class _LoginScreenState extends State<LoginScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const Text(
-          'Chưa có tài khoản?',
-          style: TextStyle(
-            fontSize: 12,
-            color: grey,
-          ),
-        ),
+        const Text('Chưa có tài khoản?', style: TextStyle(fontSize: 12, color: grey)),
         TextButton(
           onPressed: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const RegisterScreen(),
-              ),
-            );
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RegisterScreen()));
           },
           child: const Text(
             'Đăng ký',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
-              color: red,
-            ),
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: red),
           ),
         ),
       ],
@@ -713,9 +570,7 @@ class _TornPaper extends StatelessWidget {
     return SizedBox(
       height: 8,
       width: double.infinity,
-      child: CustomPaint(
-        painter: _TornPaperPainter(),
-      ),
+      child: CustomPaint(painter: _TornPaperPainter()),
     );
   }
 }
@@ -735,10 +590,7 @@ class _TornPaperPainter extends CustomPainter {
 
     path.close();
 
-    canvas.drawPath(
-      path,
-      Paint()..color = Colors.white,
-    );
+    canvas.drawPath(path, Paint()..color = Colors.white);
   }
 
   @override
