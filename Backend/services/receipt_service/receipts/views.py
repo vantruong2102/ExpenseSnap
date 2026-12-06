@@ -1,18 +1,28 @@
 import json
 import logging
+from datetime import timedelta
 
 from django.http import FileResponse, Http404
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
 
 from receipts.models import Receipt
-from receipts.serializers import ReceiptSerializer, ReceiptStatsSerializer
+from receipts.serializers import (
+    ReceiptSerializer,
+    ReceiptStatsSerializer,
+    ReconcileResultSerializer,
+    ReconcileSerializer,
+)
 
 logger = logging.getLogger(__name__)
+
+# Ảnh vừa tải lên có thể chưa kịp gắn vào khoản chi trên Firestore: không coi là mồ côi trong khoảng này
+ORPHAN_GRACE_PERIOD = timedelta(minutes=10)
 
 
 class AnyMediaRenderer(BaseRenderer):
@@ -72,3 +82,29 @@ class ReceiptViewSet(
         response = FileResponse(file)
         response['Cache-Control'] = 'private, max-age=3600'
         return response
+
+    @extend_schema(request=ReconcileSerializer, responses=ReconcileResultSerializer)
+    @action(detail=False, methods=['post'], parser_classes=[JSONParser], serializer_class=ReconcileSerializer)
+    def reconcile(self, request):
+        """US-17 (EX-33): dọn ảnh mồ côi của người dùng (bản ghi + file).
+
+        Client gửi danh sách id khoản chi còn tồn tại. Hóa đơn bị xóa khi: thuộc người dùng, có expense_id,
+        expense_id không còn trong danh sách và đã tạo quá ORPHAN_GRACE_PERIOD. Ảnh chụp rời (không có
+        expense_id) và hóa đơn của người khác không bị đụng tới.
+        """
+        serializer = ReconcileSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        existing = set(serializer.validated_data['expense_ids'])
+        cutoff = timezone.now() - ORPHAN_GRACE_PERIOD
+
+        deleted = 0
+        for receipt in self.get_queryset().exclude(expense_id='').filter(created_at__lt=cutoff):
+            if receipt.expense_id in existing:
+                continue
+            logger.info(
+                'Reconcile: delete orphan receipt #%s (user %s, expense %s)',
+                receipt.pk, receipt.user_id, receipt.expense_id,
+            )
+            self.perform_destroy(receipt)
+            deleted += 1
+        return Response(ReconcileResultSerializer({'deleted': deleted}).data)
