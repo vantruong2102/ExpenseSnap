@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../services/expense_service.dart';
 import '../receipt_capture/receipt_capture_screen.dart';
+import 'expense_receipt_screen.dart';
+import 'manual_expense_screen.dart';
 import '../profile/profile_screen.dart';
 import '../transactions/transactions_screen.dart';
 
@@ -15,6 +18,10 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+  final _expenseService = ExpenseService();
+  List<ExpenseEntry> _expenses = [];
+  bool _loadingExpenses = true;
+  bool _expenseLoadFailed = false;
 
   static const Color red = Color(0xFFBA3020);
   static const Color ink = Color(0xFF302923);
@@ -94,6 +101,55 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  @override
+  void initState() {
+    super.initState();
+    _loadExpenses();
+  }
+
+  Future<void> _loadExpenses() async {
+    try {
+      final expenses = await _expenseService.listExpenses();
+      if (!mounted) return;
+      setState(() {
+        _expenses = expenses;
+        _loadingExpenses = false;
+        _expenseLoadFailed = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingExpenses = false;
+        _expenseLoadFailed = true;
+      });
+    }
+  }
+
+  bool _isSameDay(DateTime first, DateTime second) =>
+      first.year == second.year && first.month == second.month && first.day == second.day;
+
+  double _totalForMonth(DateTime date) => _expenses
+      .where((expense) => expense.date.year == date.year && expense.date.month == date.month)
+      .fold(0, (total, expense) => total + expense.amount);
+
+  double _amountForDay(DateTime date) =>
+      _expenses.where((expense) => _isSameDay(expense.date, date)).fold(0, (total, expense) => total + expense.amount);
+
+  String _formatDate(DateTime date) =>
+      date.day.toString().padLeft(2, '0') + '/' + date.month.toString().padLeft(2, '0') + '/' + date.year.toString();
+
+  String _formatVnd(num amount) =>
+      amount.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+
+  String _formatCompactVnd(num amount) {
+    if (amount >= 1000000) return (amount / 1000000).toStringAsFixed(1) + 'M';
+    if (amount >= 1000) {
+      final thousands = amount / 1000;
+      return (thousands % 1 == 0 ? thousands.toStringAsFixed(0) : thousands.toStringAsFixed(1)) + 'k';
+    }
+    return amount.round().toString() + 'd';
+  }
+
   // ================= HEADER =================
 
   Widget _buildHeader() {
@@ -168,6 +224,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildSummaryCard() {
     final now = DateTime.now();
+    final previousMonth = DateTime(now.year, now.month - 1, 1);
+    final today = DateUtils.dateOnly(now);
+    final weekDates = List.generate(7, (index) => today.subtract(Duration(days: 6 - index)));
+    final weeklyAmounts = weekDates.map(_amountForDay).toList();
+    final peakAmount = weeklyAmounts.fold<double>(0, (highest, amount) => amount > highest ? amount : highest);
+    final peakIndex = weeklyAmounts.indexOf(peakAmount);
+    const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
@@ -195,30 +258,25 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-
           const SizedBox(height: 15),
           const Divider(color: border, height: 1),
           const SizedBox(height: 17),
-
           const Text(
             'Đã chi tháng này',
             style: TextStyle(fontFamily: AppFonts.body, fontSize: 12, color: muted),
           ),
-
           const SizedBox(height: 4),
 
           const Text(
             '— đ',
             style: TextStyle(fontFamily: AppFonts.mono, fontSize: 35, fontWeight: FontWeight.bold, color: red),
           ),
-
           const SizedBox(height: 8),
-
           Row(
             children: [
               const Icon(Icons.trending_down, size: 15, color: ink),
               const SizedBox(width: 5),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Chưa có dữ liệu tháng trước',
                   style: TextStyle(fontFamily: AppFonts.body, fontSize: 10, color: ink),
@@ -231,14 +289,12 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-
           const SizedBox(height: 28),
           const Divider(color: border, height: 1),
           const SizedBox(height: 16),
-
-          const Row(
+          Row(
             children: [
-              Expanded(
+              const Expanded(
                 child: Text(
                   'Nhịp chi 7 ngày qua',
                   style: TextStyle(fontFamily: AppFonts.body, fontSize: 12, fontWeight: FontWeight.w600, color: ink),
@@ -250,7 +306,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-
           const SizedBox(height: 18),
           _buildWeekChart(),
           const SizedBox(height: 8),
@@ -265,7 +320,7 @@ class _HomeScreenState extends State<HomeScreen> {
     const days = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
     return SizedBox(
-      height: 100,
+      height: 116,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: List.generate(7, (index) {
@@ -285,15 +340,19 @@ class _HomeScreenState extends State<HomeScreen> {
                     borderRadius: BorderRadius.circular(1),
                   ),
                 ),
-                const SizedBox(height: 9),
+                const SizedBox(height: 7),
                 Text(
-                  days[date.weekday - 1],
+                  weekdayLabels[date.weekday - 1],
                   style: TextStyle(
                     fontFamily: AppFonts.mono,
-                    fontSize: 10,
+                    fontSize: 9,
                     color: isToday ? red : muted,
                     fontWeight: isToday ? FontWeight.bold : FontWeight.normal,
                   ),
+                ),
+                Text(
+                  date.day.toString(),
+                  style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: muted),
                 ),
               ],
             ),
@@ -378,6 +437,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // ================= GIAO DỊCH GẦN ĐÂY =================
 
   Widget _buildRecentHeader() {
+    final count = _loadingExpenses ? '...' : _expenses.length.toString() + ' m\u1ee5c';
     return Row(
       children: [
         const Text(
@@ -401,11 +461,14 @@ class _HomeScreenState extends State<HomeScreen> {
             style: TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: muted),
           ),
         ),
+      ),
       ],
     );
   }
 
   Widget _buildRecentTransactions() {
+    final sortedExpenses = _expenses.toList()..sort((a, b) => b.date.compareTo(a.date));
+    final recent = sortedExpenses.take(5).toList();
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 28),
