@@ -12,6 +12,7 @@ from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import FirebaseAccount
+from accounts.password_reset import PasswordResetVerifyThrottle
 
 User = get_user_model()
 
@@ -159,14 +160,16 @@ class PasswordResetTests(APITestCase):
         self.assertEqual(complete.status_code, status.HTTP_200_OK)
         update_mock.assert_called_once_with('firebase-uid-1', password='NewPass@2026')
 
-    def test_unknown_email_gets_same_answer_without_sending_mail(self, _app):
+    def test_unknown_email_is_rejected_without_sending_mail(self, _app):
+        # Hành vi hiện tại (commit 5b10bea): email chưa đăng ký trả 400 ở trường email
         with mock.patch(
             'accounts.password_reset.firebase_auth.get_user_by_email',
             side_effect=firebase_auth.UserNotFoundError('not found'),
         ):
             response = self.client.post(reverse('password-reset-request'), {'email': 'nobody@x.com'}, format='json')
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('email', response.data)
         self.assertEqual(len(mail.outbox), 0)
 
     def test_wrong_otp_is_rejected(self, _app):
@@ -188,18 +191,20 @@ class PasswordResetTests(APITestCase):
         self.assertIn('otp', response.data)
 
     def test_throttle_uses_client_ip_forwarded_by_gateway(self, _app):
-        url = reverse('password-reset-request')
-        with mock.patch(
-            'accounts.password_reset.firebase_auth.get_user_by_email',
-            side_effect=firebase_auth.UserNotFoundError('not found'),
-        ):
-            for _ in range(5):
-                self.client.post(url, {'email': self.email}, format='json', HTTP_X_FORWARDED_FOR='1.1.1.1')
-            blocked = self.client.post(url, {'email': self.email}, format='json', HTTP_X_FORWARDED_FOR='1.1.1.1')
-            other_user = self.client.post(url, {'email': self.email}, format='json', HTTP_X_FORWARDED_FOR='2.2.2.2')
+        # password-reset/request không còn throttle (commit cd17f7b), nên kiểm tra trên verify
+        url = reverse('password-reset-verify')
+        limit = int(PasswordResetVerifyThrottle.rate.split('/')[0])
+        payload = {'email': self.email, 'otp': '000000'}
+        password_user = mock.Mock(provider_data=[mock.Mock(provider_id='password')])
+        with mock.patch('accounts.password_reset.firebase_auth.get_user_by_email', return_value=password_user):
+            for _ in range(limit):
+                self.client.post(url, payload, format='json', HTTP_X_FORWARDED_FOR='1.1.1.1')
+            blocked = self.client.post(url, payload, format='json', HTTP_X_FORWARDED_FOR='1.1.1.1')
+            other_user = self.client.post(url, payload, format='json', HTTP_X_FORWARDED_FOR='2.2.2.2')
 
         self.assertEqual(blocked.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
-        self.assertEqual(other_user.status_code, status.HTTP_200_OK)
+        # IP khác chưa bị chặn: đi tiếp vào kiểm tra OTP (chưa yêu cầu mã nên trả 400)
+        self.assertEqual(other_user.status_code, status.HTTP_400_BAD_REQUEST)
 
 
 class TokenRefreshTests(APITestCase):
