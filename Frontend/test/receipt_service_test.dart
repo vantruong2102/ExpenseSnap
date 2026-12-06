@@ -164,4 +164,34 @@ void main() {
     expect(ReceiptService.receiptIdFromImageUrl('https://firebasestorage.googleapis.com/x'), isNull);
     expect(ReceiptService.receiptIdFromImageUrl(null), isNull);
   });
+
+  group('ReceiptService.reconcileReceipts (EX-33)', () {
+    test('gửi JSON danh sách id khoản chi còn tồn tại và trả số ảnh đã xóa', () async {
+      late http.Request sent;
+      final client = MockClient((request) async {
+        sent = request;
+        return http.Response(jsonEncode({'deleted': 3}), 200);
+      });
+
+      final deleted = await ReceiptService(client: client, session: session).reconcileReceipts(['a', 'b']);
+
+      expect(deleted, 3);
+      expect(sent.method, 'POST');
+      expect(sent.url.path, '/api/receipts/reconcile/');
+      expect(sent.headers['Authorization'], 'Bearer token');
+      expect(sent.headers['Content-Type'], startsWith('application/json'));
+      expect(jsonDecode(sent.body), {
+        'expense_ids': ['a', 'b'],
+      });
+    });
+
+    test('lỗi máy chủ được ném ra', () async {
+      final client = MockClient((_) async => http.Response('', 500));
+
+      expect(
+        () => ReceiptService(client: client, session: session).reconcileReceipts(const []),
+        throwsA(isA<ApiException>()),
+      );
+    });
+  });
 }

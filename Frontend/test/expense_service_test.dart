@@ -15,12 +15,16 @@ const _uid = 'firebase-uid-1';
 
 /// receipt-service giả: ghi lại các lần tải lên / xóa, không gọi mạng.
 class _FakeReceiptService extends ReceiptService {
-  _FakeReceiptService({this.uploadError, this.onUpload});
+  _FakeReceiptService({this.uploadError, this.onUpload, this.deleteError, this.onDelete, this.reconcileResult = 0});
 
   final ApiException? uploadError;
   final void Function(String? expenseId)? onUpload;
+  final ApiException? deleteError;
+  final Future<void> Function(int receiptId)? onDelete;
+  final int reconcileResult;
   final uploadedExpenseIds = <String?>[];
   final deletedIds = <int>[];
+  final reconcileCalls = <List<String>>[];
   int _nextId = 7;
 
   @override
@@ -39,7 +43,17 @@ class _FakeReceiptService extends ReceiptService {
   }
 
   @override
-  Future<void> deleteReceipt(int receiptId) async => deletedIds.add(receiptId);
+  Future<void> deleteReceipt(int receiptId) async {
+    await onDelete?.call(receiptId);
+    if (deleteError != null) throw deleteError!;
+    deletedIds.add(receiptId);
+  }
+
+  @override
+  Future<int> reconcileReceipts(List<String> existingExpenseIds) async {
+    reconcileCalls.add(existingExpenseIds);
+    return reconcileResult;
+  }
 }
 
 void main() {
@@ -206,6 +220,128 @@ void main() {
       final data = (await expenses().doc(id).get()).data()!;
       expect(data['amount'], 45000);
       expect(data['receipt_id'], 7);
+    });
+  });
+
+  group('deleteExpense – xóa ảnh khi xóa khoản chi (EX-33)', () {
+    Future<String> seed({Uint8List? image}) async {
+      await addLunch(serviceWith(_FakeReceiptService()), image: image);
+      return (await expenses().get()).docs.single.id;
+    }
+
+    test('xóa ảnh hóa đơn (receipt-service) TRƯỚC rồi mới xóa khoản chi', () async {
+      final id = await seed(image: imageBytes);
+      bool? expenseExistedWhenImageDeleted;
+      final receipts = _FakeReceiptService(
+        onDelete: (_) async => expenseExistedWhenImageDeleted = (await expenses().doc(id).get()).exists,
+      );
+
+      await serviceWith(receipts).deleteExpense(id);
+
+      expect(receipts.deletedIds, [7]);
+      expect(expenseExistedWhenImageDeleted, isTrue);
+      expect((await expenses().doc(id).get()).exists, isFalse);
+    });
+
+    test('xóa ảnh thất bại: báo lỗi tiếng Việt, khoản chi giữ nguyên, thử lại được', () async {
+      final id = await seed(image: imageBytes);
+
+      await expectLater(
+        serviceWith(_FakeReceiptService(deleteError: ApiException.network)).deleteExpense(id),
+        throwsA(
+          isA<ReceiptDeleteException>().having(
+            (e) => e.message,
+            'message',
+            startsWith('Không xóa được ảnh hóa đơn nên chưa xóa khoản chi.'),
+          ),
+        ),
+      );
+      final kept = (await expenses().doc(id).get()).data()!;
+      expect(kept['receipt_id'], 7);
+
+      // Thử lại khi mạng ổn định
+      final receipts = _FakeReceiptService();
+      await serviceWith(receipts).deleteExpense(id);
+      expect(receipts.deletedIds, [7]);
+      expect((await expenses().doc(id).get()).exists, isFalse);
+    });
+
+    test('khoản chi không có ảnh: chỉ xóa khoản chi', () async {
+      final id = await seed();
+      final receipts = _FakeReceiptService();
+
+      await serviceWith(receipts).deleteExpense(id);
+
+      expect(receipts.deletedIds, isEmpty);
+      expect((await expenses().doc(id).get()).exists, isFalse);
+    });
+
+    test('lấy id hóa đơn từ receipt_image_url khi thiếu receipt_id', () async {
+      await expenses().doc('legacy-path').set({'amount': 1000, 'receipt_image_url': '/api/receipts/42/image/'});
+      final receipts = _FakeReceiptService();
+
+      await serviceWith(receipts).deleteExpense('legacy-path');
+
+      expect(receipts.deletedIds, [42]);
+      expect((await expenses().doc('legacy-path').get()).exists, isFalse);
+    });
+
+    test('ảnh cũ trên Firebase Storage xóa lỗi: chỉ ghi log, vẫn xóa khoản chi', () async {
+      await expenses().doc('old').set({
+        'amount': 1000,
+        'receipt_image_url': 'https://firebasestorage.googleapis.com/v0/b/x/o/receipt',
+      });
+      final receipts = _FakeReceiptService();
+
+      await serviceWith(receipts).deleteExpense('old');
+
+      expect(receipts.deletedIds, isEmpty);
+      expect((await expenses().doc('old').get()).exists, isFalse);
+    });
+
+    test('khoản chi không tồn tại: không làm gì', () async {
+      final receipts = _FakeReceiptService();
+
+      await serviceWith(receipts).deleteExpense('khong-ton-tai');
+
+      expect(receipts.deletedIds, isEmpty);
+    });
+
+    test('chỉ xóa được khoản chi của người đang đăng nhập', () async {
+      final id = await seed(image: imageBytes);
+      final receipts = _FakeReceiptService();
+      auth = MockFirebaseAuth(signedIn: true, mockUser: MockUser(uid: 'other-user'));
+
+      await serviceWith(receipts).deleteExpense(id);
+
+      // Người khác chỉ thấy users/other-user/expenses: khoản chi và ảnh của chủ sở hữu còn nguyên
+      expect(receipts.deletedIds, isEmpty);
+      expect((await expenses().doc(id).get()).exists, isTrue);
+
+      auth = MockFirebaseAuth(signedIn: false);
+      await expectLater(serviceWith(receipts).deleteExpense(id), throwsA(isA<StateError>()));
+    });
+  });
+
+  group('cleanupOrphanReceipts – dọn ảnh mồ côi (EX-33)', () {
+    test('gửi id mọi khoản chi còn tồn tại cho receipt-service đối chiếu', () async {
+      await expenses().doc('a').set({'amount': 1});
+      await expenses().doc('b').set({'amount': 2});
+      await firestore.collection('users').doc('other-user').collection('expenses').doc('x').set({'amount': 3});
+      final receipts = _FakeReceiptService(reconcileResult: 2);
+
+      final deleted = await serviceWith(receipts).cleanupOrphanReceipts();
+
+      expect(deleted, 2);
+      expect(receipts.reconcileCalls.single..sort(), ['a', 'b']);
+    });
+
+    test('chưa đăng nhập thì không gọi receipt-service', () async {
+      auth = MockFirebaseAuth(signedIn: false);
+      final receipts = _FakeReceiptService();
+
+      await expectLater(serviceWith(receipts).cleanupOrphanReceipts(), throwsA(isA<StateError>()));
+      expect(receipts.reconcileCalls, isEmpty);
     });
   });
 }
