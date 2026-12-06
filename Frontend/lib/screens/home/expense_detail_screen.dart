@@ -24,13 +24,13 @@ class ExpenseDetailScreen extends StatelessWidget {
       amount.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
 
   (IconData, Color, Color) _categoryStyle(String category) => switch (category) {
-    'Ä‚n uá»‘ng' => (Icons.restaurant_outlined, const Color(0xFFFFF0DB), const Color(0xFFAE5B20)),
-    'Äi láº¡i' => (Icons.directions_bus_outlined, const Color(0xFFE8F3F8), const Color(0xFF326B88)),
-    'Mua sáº¯m' => (Icons.shopping_bag_outlined, const Color(0xFFF8EAF0), const Color(0xFF9C4963)),
-    'HÃ³a Ä‘Æ¡n' => (Icons.receipt_long_outlined, const Color(0xFFF0F1DF), const Color(0xFF687331)),
-    'Giáº£i trÃ­' => (Icons.movie_outlined, const Color(0xFFFCE9E5), const Color(0xFFB84535)),
-    'Y táº¿' => (Icons.local_hospital_outlined, const Color(0xFFE5F3EC), const Color(0xFF34775A)),
-    'GiÃ¡o dá»¥c' => (Icons.menu_book_outlined, const Color(0xFFE9EDF7), const Color(0xFF4B628A)),
+    'Ăn uống' => (Icons.restaurant_outlined, const Color(0xFFFFF0DB), const Color(0xFFAE5B20)),
+    'Đi lại' => (Icons.directions_bus_outlined, const Color(0xFFE8F3F8), const Color(0xFF326B88)),
+    'Mua sắm' => (Icons.shopping_bag_outlined, const Color(0xFFF8EAF0), const Color(0xFF9C4963)),
+    'Hóa đơn' => (Icons.receipt_long_outlined, const Color(0xFFF0F1DF), const Color(0xFF687331)),
+    'Giải trí' => (Icons.movie_outlined, const Color(0xFFFCE9E5), const Color(0xFFB84535)),
+    'Y tế' => (Icons.local_hospital_outlined, const Color(0xFFE5F3EC), const Color(0xFF34775A)),
+    'Giáo dục' => (Icons.menu_book_outlined, const Color(0xFFE9EDF7), const Color(0xFF4B628A)),
     _ => (Icons.more_horiz, const Color(0xFFEFEEEB), const Color(0xFF655F58)),
   };
 
@@ -54,8 +54,8 @@ class ExpenseDetailScreen extends StatelessWidget {
         title: Column(
           children: [
             const Text(
-              'PHIáº¾U CHI TIáº¾T',
-              style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: _muted),
+              'PHIẾU CHI TIẾT',
+              style: TextStyle(fontFamily: AppFonts.body, fontSize: 9, color: _muted),
             ),
             Text(
               '#EXP-$_shortId',
@@ -69,7 +69,7 @@ class ExpenseDetailScreen extends StatelessWidget {
         child: FilledButton.icon(
           onPressed: () => _editExpense(context),
           icon: const Icon(Icons.edit_outlined),
-          label: const Text('Sá»­a phiáº¿u chi'),
+          label: const Text('Sửa phiếu chi'),
           style: FilledButton.styleFrom(
             backgroundColor: const Color(0xFFFFFDF9),
             foregroundColor: _ink,
@@ -97,19 +97,19 @@ class ExpenseDetailScreen extends StatelessWidget {
                   children: [
                     _badge(category.$2, category.$3, category.$1, expense.categoryType),
                     const Spacer(),
-                    _badge(const Color(0xFFEAF2E9), const Color(0xFF547A5F), Icons.check_circle_outline, 'ÄÃƒ GHI NHáº¬N'),
+                    _badge(const Color(0xFFEAF2E9), const Color(0xFF547A5F), Icons.check_circle_outline, 'ĐÃ GHI NHẬN'),
                   ],
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Tá»”NG TIá»€N KHOáº¢N CHI',
-                  style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: _muted, letterSpacing: 1),
+                  'TỔNG TIỀN KHOẢN CHI',
+                  style: TextStyle(fontFamily: AppFonts.body, fontSize: 9, color: _muted, letterSpacing: 1),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${_formatAmount(expense.amount)}â‚«',
+                  '${_formatAmount(expense.amount)} đ',
                   style: const TextStyle(
-                    fontFamily: AppFonts.mono,
+                    fontFamily: AppFonts.body,
                     fontSize: 29,
                     fontWeight: FontWeight.bold,
                     color: _red,
@@ -119,35 +119,35 @@ class ExpenseDetailScreen extends StatelessWidget {
                 const Divider(height: 1, color: _line),
                 _detailRow(
                   Icons.storefront_outlined,
-                  'Äá»‹a Ä‘iá»ƒm / MÃ³n',
-                  expense.location?.isNotEmpty == true ? expense.location! : 'ChÆ°a cáº­p nháº­t',
+                  'Địa điểm / Món',
+                  expense.location?.isNotEmpty == true ? expense.location! : 'Chưa cập nhật',
                 ),
                 _detailRow(
                   Icons.access_time,
-                  'Thá»i gian',
+                  'Thời gian',
                   expense.createdAt == null
                       ? _formatDate(expense.date)
-                      : '${_formatTime(expense.createdAt!)} Â· ${_formatDate(expense.date)}',
+                      : '${_formatTime(expense.createdAt!)} · ${_formatDate(expense.date)}',
                 ),
                 _detailRow(
                   Icons.payments_outlined,
-                  'Thanh toÃ¡n',
-                  expense.paymentMethod?.isNotEmpty == true ? expense.paymentMethod! : 'ChÆ°a cáº­p nháº­t',
+                  'Thanh toán',
+                  expense.paymentMethod?.isNotEmpty == true ? expense.paymentMethod! : 'Chưa cập nhật',
                 ),
                 _detailRow(
                   Icons.notes_outlined,
-                  'Ghi chÃº',
-                  expense.note.trim().isEmpty ? 'ChÆ°a cÃ³ ghi chÃº' : expense.note.trim(),
+                  'Ghi chú',
+                  expense.note.trim().isEmpty ? 'Chưa có ghi chú' : expense.note.trim(),
                 ),
-                _detailRow(Icons.people_outline, 'PhÃ¢n bá»•', 'Chi tiÃªu cÃ¡ nhÃ¢n'),
+                _detailRow(Icons.people_outline, 'Phân bổ', 'Chi tiêu cá nhân'),
                 const SizedBox(height: 10),
                 _perforatedDivider(),
                 const SizedBox(height: 10),
                 _buildBarcode(),
                 const SizedBox(height: 5),
                 Text(
-                  'VN Â· EXPENSESNAP Â· $_shortId',
-                  style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: _muted),
+                  'VN · EXPENSESNAP · $_shortId',
+                  style: const TextStyle(fontFamily: AppFonts.body, fontSize: 8, color: _muted),
                 ),
               ],
             ),
@@ -166,9 +166,9 @@ class ExpenseDetailScreen extends StatelessWidget {
           ? Image.network(
               imageUrl,
               fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => _imagePlaceholder('KhÃ´ng táº£i Ä‘Æ°á»£c áº£nh hÃ³a Ä‘Æ¡n'),
+              errorBuilder: (context, error, stackTrace) => _imagePlaceholder('Không tải được ảnh hóa đơn'),
             )
-          : _imagePlaceholder('ChÆ°a cÃ³ áº£nh hÃ³a Ä‘Æ¡n'),
+          : _imagePlaceholder('Chưa có ảnh hóa đơn'),
     ),
   );
 
@@ -201,7 +201,7 @@ class ExpenseDetailScreen extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           label,
-          style: TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: foreground, fontWeight: FontWeight.bold),
+          style: TextStyle(fontFamily: AppFonts.body, fontSize: 8, color: foreground, fontWeight: FontWeight.bold),
         ),
       ],
     ),
