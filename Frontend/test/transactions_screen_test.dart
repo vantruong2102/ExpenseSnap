@@ -2,14 +2,35 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:firebase_core/firebase_core.dart';
 // ignore: depend_on_referenced_packages
-import 'package:firebase_core_platform_interface/test.dart' show setupFirebaseCoreMocks;
+import 'package:firebase_core_platform_interface/test.dart';
 import 'package:frontend/core/theme/app_theme.dart';
 import 'package:frontend/screens/home/home_screen.dart';
 import 'package:frontend/screens/transactions/transactions_screen.dart';
 
+// Như MockFirebaseApp mặc định nhưng có storageBucket: HomeScreen tạo ExpenseService,
+// mà FirebaseStorage.instance báo lỗi no-bucket nếu app không có bucket (giá trị giả, không gọi mạng).
+class _FirebaseCoreMockWithBucket extends MockFirebaseApp {
+  @override
+  Future<List<CoreInitializeResponse>> initializeCore() async {
+    return [
+      CoreInitializeResponse(
+        name: defaultFirebaseAppName,
+        options: CoreFirebaseOptions(
+          apiKey: '123',
+          projectId: '123',
+          appId: '123',
+          messagingSenderId: '123',
+          storageBucket: 'test-bucket',
+        ),
+        pluginConstants: {},
+      ),
+    ];
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setupFirebaseCoreMocks();
+  TestFirebaseCoreHostApi.setUp(_FirebaseCoreMockWithBucket());
 
   setUpAll(() async {
     await Firebase.initializeApp();
