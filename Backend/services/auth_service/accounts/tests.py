@@ -28,6 +28,7 @@ UNVERIFIED_EMAIL_MESSAGE = 'Email chưa được xác thực. Vui lòng mở h�
 
 @mock.patch('accounts.serializers.get_firebase_app')
 @mock.patch('accounts.serializers.firebase_auth.verify_id_token', return_value=CLAIMS)
+# US-02: Đăng nhập Firebase, tạo/liên kết tài khoản và cấp JWT.
 class FirebaseLoginTests(APITestCase):
     url = reverse('auth-firebase')
 
@@ -105,6 +106,7 @@ class FirebaseLoginTests(APITestCase):
         self.assertEqual(response.data['email'], 'tri@example.com')
 
 
+# US-02: Xử lý đăng nhập khi Firebase Admin chưa được cấu hình.
 class FirebaseNotConfiguredTests(APITestCase):
     def test_returns_503_when_service_account_missing(self):
         from soa_common.firebase import FirebaseNotConfigured
@@ -118,6 +120,7 @@ class FirebaseNotConfiguredTests(APITestCase):
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', DEFAULT_FROM_EMAIL='no-reply@x.com')
 @mock.patch('accounts.password_reset.get_firebase_app')
+# US-03: Yêu cầu đặt lại mật khẩu, xác minh OTP, cập nhật mật khẩu và giới hạn request.
 class PasswordResetTests(APITestCase):
     email = 'tri@example.com'
 
@@ -207,6 +210,7 @@ class PasswordResetTests(APITestCase):
         self.assertEqual(other_user.status_code, status.HTTP_400_BAD_REQUEST)
 
 
+# US-06: Làm mới token, từ chối token không hợp lệ và xử lý user đã bị xóa.
 class TokenRefreshTests(APITestCase):
     url = reverse('auth-token-refresh')
 
