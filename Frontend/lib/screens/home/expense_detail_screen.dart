@@ -61,7 +61,7 @@ class ExpenseDetailScreen extends StatelessWidget {
           children: [
             const Text(
               'PHIẾU CHI TIẾT',
-              style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: _muted),
+              style: TextStyle(fontFamily: AppFonts.body, fontSize: 9, color: _muted),
             ),
             Text(
               '#EXP-$_shortId',
@@ -109,13 +109,13 @@ class ExpenseDetailScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 const Text(
                   'TỔNG TIỀN KHOẢN CHI',
-                  style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: _muted, letterSpacing: 1),
+                  style: TextStyle(fontFamily: AppFonts.body, fontSize: 9, color: _muted, letterSpacing: 1),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${_formatAmount(expense.amount)}₫',
+                  '${_formatAmount(expense.amount)} đ',
                   style: const TextStyle(
-                    fontFamily: AppFonts.mono,
+                    fontFamily: AppFonts.body,
                     fontSize: 29,
                     fontWeight: FontWeight.bold,
                     color: _red,
@@ -153,7 +153,7 @@ class ExpenseDetailScreen extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   'VN · EXPENSESNAP · $_shortId',
-                  style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: _muted),
+                  style: const TextStyle(fontFamily: AppFonts.body, fontSize: 8, color: _muted),
                 ),
               ],
             ),
@@ -232,7 +232,7 @@ class ExpenseDetailScreen extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           label,
-          style: TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: foreground, fontWeight: FontWeight.bold),
+          style: TextStyle(fontFamily: AppFonts.body, fontSize: 8, color: foreground, fontWeight: FontWeight.bold),
         ),
       ],
     ),

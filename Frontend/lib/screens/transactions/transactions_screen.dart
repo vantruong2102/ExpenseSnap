@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../services/expense_service.dart';
+import 'daily_expenses_screen.dart';
 
 class TransactionsScreen extends StatefulWidget {
-  const TransactionsScreen({super.key, required this.onBack, required this.onProfile, required this.onCapture});
+  const TransactionsScreen({
+    super.key,
+    required this.onBack,
+    required this.onProfile,
+    required this.onCapture,
+    this.onExpensesChanged,
+  });
 
   final VoidCallback onBack;
   final VoidCallback onProfile;
   final VoidCallback onCapture;
+  final Future<void> Function()? onExpensesChanged;
 
   @override
   State<TransactionsScreen> createState() => _TransactionsScreenState();
@@ -20,7 +29,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   static const Color paper = Color(0xFFFFFDF9);
   static const Color canvas = Color(0xFFF8F5EF);
   static const Color border = Color(0xFFEDE6DD);
-  static const List<String> categories = ['Ăn uống', 'Di chuyển', 'Mua sắm', 'Hóa đơn', 'Giải trí', 'Khác'];
+  static const List<String> categories = [
+    '\u0102n u\u1ed1ng',
+    '\u0110i l\u1ea1i',
+    'Mua s\u1eafm',
+    'H\u00f3a \u0111\u01a1n',
+    'Gi\u1ea3i tr\u00ed',
+    'Y t\u1ebf',
+    'Gi\u00e1o d\u1ee5c',
+    'Kh\u00e1c',
+  ];
   static const Map<String, Color> _categoryTints = {
     'ĂN UỐNG': Color(0xFFF7EBCB),
     'ĐI CHUYỂN': Color(0xFFE2EDF2),
@@ -39,9 +57,60 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   };
 
   final Set<String> _selectedCategories = {};
+  final ExpenseService _expenseService = ExpenseService();
+  List<ExpenseEntry> _expenses = [];
+  bool _loadingExpenses = true;
+  String? _loadError;
   DateTime _selectedMonth = DateTime.now();
   String _query = '';
   bool _isCalendarView = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadExpenses();
+  }
+
+  Future<void> _loadExpenses() async {
+    try {
+      final expenses = await _expenseService.listExpenses();
+      if (!mounted) return;
+      setState(() {
+        _expenses = expenses;
+        _loadingExpenses = false;
+        _loadError = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingExpenses = false;
+        _loadError = error.toString();
+      });
+    }
+  }
+
+  List<ExpenseEntry> get _monthExpenses => _expenses
+      .where((expense) => expense.date.year == _selectedMonth.year && expense.date.month == _selectedMonth.month)
+      .toList();
+
+  List<ExpenseEntry> get _visibleExpenses {
+    final query = _query.trim().toLowerCase();
+    return _monthExpenses.where((expense) {
+      final matchesCategory = _selectedCategories.isEmpty || _selectedCategories.contains(expense.categoryType);
+      final searchable = '${expense.category} ${expense.categoryType} ${expense.location ?? ''} ${expense.note}'
+          .toLowerCase();
+      return matchesCategory && (query.isEmpty || searchable.contains(query));
+    }).toList()..sort((a, b) => b.date.compareTo(a.date));
+  }
+
+  double get _monthTotal => _monthExpenses.fold(0, (sum, expense) => sum + expense.amount);
+
+  double get _todayTotal {
+    final today = DateTime.now();
+    return _monthExpenses
+        .where((expense) => _isSameDay(expense.date, today))
+        .fold(0, (sum, expense) => sum + expense.amount);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -164,14 +233,24 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                           ),
                         ),
                         Text(
-                          hasFilters ? 'Đang áp dụng bộ lọc' : 'Tổng: -- đ',
+                          'Tổng: ${_formatVnd(_todayTotal)} đ',
                           style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 12),
-                  _emptyState(hasFilters),
+                  if (_loadingExpenses)
+                    const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_loadError != null)
+                    _loadFailure()
+                  else if (_visibleExpenses.isEmpty)
+                    _emptyState(hasFilters)
+                  else
+                    ..._visibleExpenses.map(_expenseTile),
                   if (_selectedCategories.isNotEmpty)
                     Center(
                       child: TextButton.icon(
@@ -424,31 +503,81 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     width: double.infinity,
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
     decoration: BoxDecoration(color: const Color(0xFFF8F2EA), borderRadius: BorderRadius.circular(6)),
-    child: const Row(
+    child: Row(
       children: [
-        Icon(Icons.calendar_month_outlined, size: 14, color: muted),
-        SizedBox(width: 6),
+        const Icon(Icons.calendar_month_outlined, size: 14, color: muted),
+        const SizedBox(width: 6),
         Expanded(
           child: Text(
-            'Chưa có dữ liệu chi tiêu trong tháng này.',
-            style: TextStyle(fontFamily: AppFonts.body, fontSize: 9, color: muted),
+            _loadingExpenses
+                ? 'Đang tải khoản chi...'
+                : _loadError != null
+                ? 'Không tải được dữ liệu khoản chi.'
+                : _monthExpenses.isEmpty
+                ? 'Chưa có dữ liệu chi tiêu trong tháng này.'
+                : '${_monthExpenses.length} khoản chi trong tháng · ${_formatVnd(_monthTotal)} đ',
+            style: const TextStyle(fontFamily: AppFonts.body, fontSize: 9, color: muted),
           ),
         ),
+        if (_loadError != null)
+          IconButton(
+            onPressed: _loadExpenses,
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.refresh, size: 16, color: red),
+          ),
       ],
     ),
   );
 
-  Widget _buildDayCell(int day) => Container(
-    padding: const EdgeInsets.all(4),
-    decoration: BoxDecoration(
-      color: const Color(0xFFFFFDF9),
-      border: Border.all(color: const Color(0xFFEDE7DF)),
-      borderRadius: BorderRadius.circular(5),
-    ),
-    alignment: Alignment.topLeft,
-    child: Text(
-      '$day',
-      style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: muted),
+  Widget _buildDayCell(int day) {
+    final date = DateTime(_selectedMonth.year, _selectedMonth.month, day);
+    final dayExpenses = _monthExpenses.where((expense) => _isSameDay(expense.date, date)).toList();
+    final total = dayExpenses.fold<double>(0, (sum, expense) => sum + expense.amount);
+    final hasExpenses = dayExpenses.isNotEmpty;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _openDay(date, dayExpenses),
+        borderRadius: BorderRadius.circular(5),
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: hasExpenses ? const Color(0xFFFFF0DB) : const Color(0xFFFFFDF9),
+            border: Border.all(color: hasExpenses ? const Color(0xFFE5A239) : const Color(0xFFEDE7DF)),
+            borderRadius: BorderRadius.circular(5),
+          ),
+          alignment: Alignment.topLeft,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$day',
+                style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: muted),
+              ),
+              if (hasExpenses) ...[
+                const Spacer(),
+                Text(
+                  _compactVnd(total),
+                  maxLines: 1,
+                  overflow: TextOverflow.clip,
+                  style: const TextStyle(
+                    fontFamily: AppFonts.mono,
+                    fontSize: 7,
+                    fontWeight: FontWeight.bold,
+                    color: red,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openDay(DateTime date, List<ExpenseEntry> expenses) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => DailyExpensesScreen(date: date, expenses: expenses, onCapture: widget.onCapture),
     ),
   );
 
@@ -495,9 +624,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 border: Border.all(color: const Color(0xFFE8D8C6)),
                 borderRadius: BorderRadius.circular(4),
               ),
-              child: const Text(
-                'CHƯA CÓ DỮ LIỆU',
-                style: TextStyle(fontFamily: AppFonts.mono, fontSize: 7, color: muted),
+              child: Text(
+                _loadingExpenses
+                    ? 'ĐANG TẢI'
+                    : _monthExpenses.isEmpty
+                    ? 'CHƯA CÓ DỮ LIỆU'
+                    : '${_monthExpenses.length} KHOẢN CHI',
+                style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 7, color: muted),
               ),
             ),
           ],
@@ -511,24 +644,24 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 style: TextStyle(fontFamily: AppFonts.body, fontSize: 10, color: muted),
               ),
             ),
-            const Text(
-              '-- đ',
-              style: TextStyle(fontFamily: AppFonts.mono, fontSize: 14, fontWeight: FontWeight.bold, color: red),
+            Text(
+              _loadingExpenses ? '-- đ' : '${_formatVnd(_monthTotal)} đ',
+              style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 14, fontWeight: FontWeight.bold, color: red),
             ),
           ],
         ),
         const Divider(height: 14, color: border),
-        const Row(
+        Row(
           children: [
-            Expanded(
+            const Expanded(
               child: Text(
                 'Hóa đơn ghi nhận',
                 style: TextStyle(fontFamily: AppFonts.body, fontSize: 9, color: muted),
               ),
             ),
             Text(
-              '0 hóa đơn',
-              style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, fontWeight: FontWeight.bold, color: ink),
+              '${_monthExpenses.where((expense) => expense.receiptImageUrl?.isNotEmpty == true).length} hóa đơn',
+              style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 9, fontWeight: FontWeight.bold, color: ink),
             ),
           ],
         ),
@@ -604,6 +737,159 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         ),
       ),
     );
+  }
+
+  Widget _loadFailure() => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color: paper,
+      border: Border.all(color: border),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Column(
+      children: [
+        const Icon(Icons.cloud_off_outlined, color: muted, size: 28),
+        const SizedBox(height: 8),
+        const Text(
+          'Không tải được khoản chi',
+          style: TextStyle(fontFamily: AppFonts.body, fontSize: 12, color: ink),
+        ),
+        TextButton.icon(
+          onPressed: _loadExpenses,
+          icon: const Icon(Icons.refresh, size: 15),
+          label: const Text('Thử lại'),
+        ),
+      ],
+    ),
+  );
+
+  Future<bool> _confirmAndDeleteExpense(ExpenseEntry expense) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Xóa khoản chi?'),
+        content: Text(
+          'Khoản chi "${expense.location?.trim().isNotEmpty == true ? expense.location : expense.category}" sẽ bị xóa.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Hủy')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Xóa', style: TextStyle(color: red)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return false;
+
+    try {
+      await _expenseService.deleteExpense(expense);
+      await widget.onExpensesChanged?.call();
+      if (mounted) setState(() => _expenses.removeWhere((item) => item.id == expense.id));
+      return true;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không thể xóa khoản chi: $error')));
+      }
+      return false;
+    }
+  }
+
+  Widget _expenseTile(ExpenseEntry expense) {
+    final date = expense.createdAt ?? expense.date;
+    final title = expense.location?.trim().isNotEmpty == true ? expense.location!.trim() : expense.category;
+    final subtitle = [
+      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
+      if (expense.note.trim().isNotEmpty) expense.note.trim(),
+    ].join(' · ');
+    final categoryColor = _categoryInks[_categoryLabel(expense.categoryType)] ?? muted;
+    final categoryFill = _categoryTints[_categoryLabel(expense.categoryType)] ?? const Color(0xFFF0E9DE);
+
+    return Dismissible(
+      key: ValueKey(expense.id),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) => _confirmAndDeleteExpense(expense),
+      background: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.only(right: 18),
+        alignment: Alignment.centerRight,
+        decoration: BoxDecoration(color: red, borderRadius: BorderRadius.circular(8)),
+        child: const Icon(Icons.delete_outline, color: Colors.white),
+      ),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: paper,
+          border: Border.all(color: border),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+              decoration: BoxDecoration(
+                color: categoryFill,
+                border: Border.all(color: categoryColor.withValues(alpha: 0.45)),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                _categoryLabel(expense.categoryType),
+                style: TextStyle(
+                  fontFamily: AppFonts.mono,
+                  fontSize: 7,
+                  fontWeight: FontWeight.bold,
+                  color: categoryColor,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: AppFonts.body,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: ink,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontFamily: AppFonts.body, fontSize: 8, color: muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '- ${_formatVnd(expense.amount)} đ',
+              style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 9, fontWeight: FontWeight.bold, color: red),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  bool _isSameDay(DateTime first, DateTime second) =>
+      first.year == second.year && first.month == second.month && first.day == second.day;
+
+  String _formatVnd(num amount) =>
+      amount.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+
+  String _compactVnd(num amount) {
+    if (amount >= 1000000) return '${(amount / 1000000).toStringAsFixed(amount % 1000000 == 0 ? 0 : 1)}tr';
+    if (amount >= 1000) return '${(amount / 1000).round()}k';
+    return amount.round().toString();
   }
 
   Widget _emptyState(bool hasFilters) => Container(

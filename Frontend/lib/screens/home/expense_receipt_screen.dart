@@ -83,17 +83,23 @@ class ExpenseReceiptScreen extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: Container(
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: _red, borderRadius: BorderRadius.circular(8)),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.check, size: 16, color: Colors.white),
-                    SizedBox(width: 5),
-                    Text('Đã lưu', style: TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: Colors.white, fontWeight: FontWeight.w700)),
-                  ],
+              child: Material(
+                color: _red,
+                borderRadius: BorderRadius.circular(8),
+                child: InkWell(
+                  onTap: () => Navigator.of(context).pop(),
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.check, size: 16, color: Colors.white),
+                        const SizedBox(width: 5),
+                        Text('Đã lưu', style: const TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: Colors.white, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -243,6 +249,7 @@ class ExpenseReceiptScreen extends StatelessWidget {
               _categoryChip(
                 category == 'Khác' && expense.categoryType == category ? expense.category : category,
                 selected: expense.categoryType == category,
+                categoryType: category,
               ),
           ],
         ),
@@ -270,22 +277,47 @@ class ExpenseReceiptScreen extends StatelessWidget {
     ),
   );
 
-  Widget _categoryChip(String label, {required bool selected}) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-    decoration: BoxDecoration(
-      color: selected ? const Color(0xFFFFEDE8) : _paper,
-      border: Border.all(color: selected ? _red : const Color(0xFFD9D1C7)),
-      borderRadius: BorderRadius.circular(5),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (selected) const Icon(Icons.circle, size: 5, color: _red),
-        if (selected) const SizedBox(width: 4),
-        Text(label.toUpperCase(), style: TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: selected ? _red : _ink, fontWeight: FontWeight.w600)),
-      ],
-    ),
-  );
+  (Color, Color) _categoryStyle(String category) {
+    final label = category.toLowerCase();
+    if (label.contains('mua')) return (const Color(0xFFFFF1F0), const Color(0xFFD65A4A));
+    if (label.contains('i l')) return (const Color(0xFFF0EEEA), const Color(0xFF6E675F));
+    if (label.contains('kh')) return (const Color(0xFFF0EEEA), const Color(0xFF6E675F));
+    if (label.contains('h')) return (const Color(0xFFE2EEE7), const Color(0xFF386A51));
+    if (label.contains('tr')) return (const Color(0xFFFCE9E5), const Color(0xFFB84535));
+    if (label.startsWith('y')) return (const Color(0xFFE5F3EC), const Color(0xFF34775A));
+    if (label.contains('d')) return (const Color(0xFFE9EDF7), const Color(0xFF4B628A));
+    if (label.contains('u')) return (const Color(0xFFFFF0DB), const Color(0xFFAE5B20));
+    return (const Color(0xFFF0EEEA), const Color(0xFF6E675F));
+  }
+
+  Widget _categoryChip(String label, {required bool selected, required String categoryType}) {
+    final palette = _categoryStyle(categoryType);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: selected ? palette.$1 : _paper,
+        border: Border.all(color: palette.$2.withValues(alpha: selected ? 1 : 0.55)),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (selected) Icon(Icons.circle, size: 5, color: palette.$2),
+          if (selected) const SizedBox(width: 4),
+          Text(
+            label.toUpperCase(),
+            style: TextStyle(
+              fontFamily: AppFonts.body,
+              fontSize: 8,
+              letterSpacing: 0.35,
+              color: palette.$2,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _metaItem(IconData icon, String label, String value) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
