@@ -56,6 +56,10 @@ class _FakeReceiptService extends ReceiptService {
   }
 }
 
+/// ExpenseEntry tối thiểu để gọi deleteExpense (dịch vụ đọc lại dữ liệu ảnh mới nhất từ Firestore theo id).
+ExpenseEntry _entry(String id) =>
+    ExpenseEntry(id: id, amount: 0, category: '', categoryType: '', date: DateTime(2026, 12, 6), note: '');
+
 void main() {
   final imageBytes = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xD9]);
   late FakeFirebaseFirestore firestore;
@@ -236,7 +240,7 @@ void main() {
         onDelete: (_) async => expenseExistedWhenImageDeleted = (await expenses().doc(id).get()).exists,
       );
 
-      await serviceWith(receipts).deleteExpense(id);
+      await serviceWith(receipts).deleteExpense(_entry(id));
 
       expect(receipts.deletedIds, [7]);
       expect(expenseExistedWhenImageDeleted, isTrue);
@@ -247,7 +251,7 @@ void main() {
       final id = await seed(image: imageBytes);
 
       await expectLater(
-        serviceWith(_FakeReceiptService(deleteError: ApiException.network)).deleteExpense(id),
+        serviceWith(_FakeReceiptService(deleteError: ApiException.network)).deleteExpense(_entry(id)),
         throwsA(
           isA<ReceiptDeleteException>().having(
             (e) => e.message,
@@ -261,7 +265,7 @@ void main() {
 
       // Thử lại khi mạng ổn định
       final receipts = _FakeReceiptService();
-      await serviceWith(receipts).deleteExpense(id);
+      await serviceWith(receipts).deleteExpense(_entry(id));
       expect(receipts.deletedIds, [7]);
       expect((await expenses().doc(id).get()).exists, isFalse);
     });
@@ -270,7 +274,7 @@ void main() {
       final id = await seed();
       final receipts = _FakeReceiptService();
 
-      await serviceWith(receipts).deleteExpense(id);
+      await serviceWith(receipts).deleteExpense(_entry(id));
 
       expect(receipts.deletedIds, isEmpty);
       expect((await expenses().doc(id).get()).exists, isFalse);
@@ -280,7 +284,7 @@ void main() {
       await expenses().doc('legacy-path').set({'amount': 1000, 'receipt_image_url': '/api/receipts/42/image/'});
       final receipts = _FakeReceiptService();
 
-      await serviceWith(receipts).deleteExpense('legacy-path');
+      await serviceWith(receipts).deleteExpense(_entry('legacy-path'));
 
       expect(receipts.deletedIds, [42]);
       expect((await expenses().doc('legacy-path').get()).exists, isFalse);
@@ -293,7 +297,7 @@ void main() {
       });
       final receipts = _FakeReceiptService();
 
-      await serviceWith(receipts).deleteExpense('old');
+      await serviceWith(receipts).deleteExpense(_entry('old'));
 
       expect(receipts.deletedIds, isEmpty);
       expect((await expenses().doc('old').get()).exists, isFalse);
@@ -302,7 +306,7 @@ void main() {
     test('khoản chi không tồn tại: không làm gì', () async {
       final receipts = _FakeReceiptService();
 
-      await serviceWith(receipts).deleteExpense('khong-ton-tai');
+      await serviceWith(receipts).deleteExpense(_entry('khong-ton-tai'));
 
       expect(receipts.deletedIds, isEmpty);
     });
@@ -312,14 +316,14 @@ void main() {
       final receipts = _FakeReceiptService();
       auth = MockFirebaseAuth(signedIn: true, mockUser: MockUser(uid: 'other-user'));
 
-      await serviceWith(receipts).deleteExpense(id);
+      await serviceWith(receipts).deleteExpense(_entry(id));
 
       // Người khác chỉ thấy users/other-user/expenses: khoản chi và ảnh của chủ sở hữu còn nguyên
       expect(receipts.deletedIds, isEmpty);
       expect((await expenses().doc(id).get()).exists, isTrue);
 
       auth = MockFirebaseAuth(signedIn: false);
-      await expectLater(serviceWith(receipts).deleteExpense(id), throwsA(isA<StateError>()));
+      await expectLater(serviceWith(receipts).deleteExpense(_entry(id)), throwsA(isA<StateError>()));
     });
   });
 
