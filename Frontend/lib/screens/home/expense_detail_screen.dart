@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
+import '../../widgets/receipt_image.dart';
 import 'manual_expense_screen.dart';
 
 class ExpenseDetailScreen extends StatelessWidget {
@@ -163,10 +164,10 @@ class ExpenseDetailScreen extends StatelessWidget {
       width: double.infinity,
       height: 205,
       child: imageUrl != null && imageUrl.isNotEmpty
-          ? Image.network(
-              imageUrl,
+          ? ReceiptImage(
+              imageUrl: imageUrl,
               fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => _imagePlaceholder('Không tải được ảnh hóa đơn'),
+              errorBuilder: (context) => _imagePlaceholder('Không tải được ảnh hóa đơn'),
             )
           : _imagePlaceholder('Chưa có ảnh hóa đơn'),
     ),

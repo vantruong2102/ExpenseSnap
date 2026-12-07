@@ -113,3 +113,92 @@ class ReceiptApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data, {'total': 2, 'today': 2})
+
+
+@override_settings(MEDIA_ROOT=TEMP_MEDIA_ROOT)
+class ReceiptExpenseLinkTests(APITestCase):
+    """US-16 (EX-32): ảnh hóa đơn gắn với khoản chi và chỉ chủ sở hữu xem được."""
+
+    list_url = reverse('receipt-list')
+
+    def authenticate(self, user_id=USER_ID):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {make_access_token(user_id)}')
+
+    def upload(self, **extra):
+        return self.client.post(self.list_url, {'image': make_image_file(), **extra}, format='multipart')
+
+    def test_upload_with_expense_id_links_receipt(self):
+        self.authenticate()
+        response = self.upload(expense_id='AbC123_x-9')
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['expense_id'], 'AbC123_x-9')
+        self.assertEqual(Receipt.objects.get(pk=response.data['id']).expense_id, 'AbC123_x-9')
+
+    def test_upload_without_expense_id_is_still_allowed(self):
+        self.authenticate()
+        response = self.upload()
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['expense_id'], '')
+
+    def test_upload_rejects_invalid_expense_id(self):
+        self.authenticate()
+        for bad_id in ['../etc/passwd', 'có dấu', 'x' * 129]:
+            response = self.upload(expense_id=bad_id)
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, bad_id)
+            self.assertIn('expense_id', response.data)
+        self.assertFalse(Receipt.objects.exists())
+
+    def test_upload_returns_protected_image_path(self):
+        self.authenticate()
+        response = self.upload(expense_id='exp1')
+
+        self.assertEqual(response.data['image_path'], f'/api/receipts/{response.data["id"]}/image/')
+
+    def test_owner_can_view_image(self):
+        self.authenticate()
+        receipt_id = self.upload(expense_id='exp1').data['id']
+
+        response = self.client.get(reverse('receipt-image', args=[receipt_id]), HTTP_ACCEPT='image/*')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response['Content-Type'], 'image/jpeg')
+        body = b''.join(response.streaming_content)
+        self.assertEqual(body[:2], b'\xff\xd8')  # JPEG
+
+    def test_image_of_other_user_returns_404(self):
+        receipt = Receipt.objects.create(user_id=OTHER_USER_ID, image=make_image_file(), expense_id='exp1')
+        self.authenticate()
+
+        response = self.client.get(reverse('receipt-image', args=[receipt.pk]), HTTP_ACCEPT='image/*')
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_image_requires_authentication(self):
+        receipt = Receipt.objects.create(user_id=USER_ID, image=make_image_file())
+
+        response = self.client.get(reverse('receipt-image', args=[receipt.pk]))
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_image_with_missing_file_returns_404(self):
+        receipt = Receipt.objects.create(user_id=USER_ID, image=make_image_file())
+        receipt.image.delete(save=False)
+        self.authenticate()
+
+        response = self.client.get(reverse('receipt-image', args=[receipt.pk]))
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_owner_can_delete_receipt_and_file(self):
+        self.authenticate()
+        receipt_id = self.upload(expense_id='exp1').data['id']
+        storage = Receipt.objects.get(pk=receipt_id).image.storage
+        name = Receipt.objects.get(pk=receipt_id).image.name
+
+        response = self.client.delete(reverse('receipt-detail', args=[receipt_id]))
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Receipt.objects.filter(pk=receipt_id).exists())
+        self.assertFalse(storage.exists(name))

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
+import '../../widgets/receipt_image.dart';
 import 'expense_detail_screen.dart';
 import 'manual_expense_screen.dart';
 
@@ -176,10 +177,10 @@ class ExpenseReceiptScreen extends StatelessWidget {
 
   Widget _receiptImage(String? imageUrl) {
     if (imageUrl != null && imageUrl.isNotEmpty) {
-      return Image.network(
-        imageUrl,
+      return ReceiptImage(
+        imageUrl: imageUrl,
         fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => _imagePlaceholder(),
+        errorBuilder: (context) => _imagePlaceholder(),
       );
     }
     return _imagePlaceholder();
