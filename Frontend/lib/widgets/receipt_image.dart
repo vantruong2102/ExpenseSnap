@@ -26,6 +26,28 @@ class ReceiptImage extends StatefulWidget {
 
   static bool isProtectedPath(String imageUrl) => imageUrl.startsWith('/');
 
+  // EX-39: nhớ ảnh đã tải (theo đường dẫn) để mở màn xem toàn màn hình không phải tải lại.
+  // Lần tải lỗi bị bỏ khỏi bộ nhớ đệm để "Thử lại" tải lại thật.
+  static const _maxCached = 20;
+  static final Map<String, Future<Uint8List>> _cache = {};
+
+  static Future<Uint8List> _download(String path, ReceiptService service) {
+    final cached = _cache.remove(path);
+    if (cached != null) return _cache[path] = cached; // đưa về cuối: dùng gần nhất
+    final future = service.downloadImage(path);
+    _cache[path] = future;
+    future.then((_) {}, onError: (Object _) {
+      if (identical(_cache[path], future)) _cache.remove(path);
+    });
+    while (_cache.length > _maxCached) {
+      _cache.remove(_cache.keys.first);
+    }
+    return future;
+  }
+
+  @visibleForTesting
+  static void clearCache() => _cache.clear();
+
   @override
   State<ReceiptImage> createState() => _ReceiptImageState();
 }
@@ -47,7 +69,7 @@ class _ReceiptImageState extends State<ReceiptImage> {
 
   void _load() {
     _bytes = ReceiptImage.isProtectedPath(widget.imageUrl)
-        ? (widget.receiptService ?? ReceiptService()).downloadImage(widget.imageUrl)
+        ? ReceiptImage._download(widget.imageUrl, widget.receiptService ?? ReceiptService())
         : null;
   }
 
