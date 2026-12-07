@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
+import '../../services/monthly_budget_service.dart';
 import '../receipt_capture/receipt_capture_screen.dart';
 import 'expense_receipt_screen.dart';
 import 'manual_expense_screen.dart';
@@ -20,7 +21,10 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
   final _expenseService = ExpenseService();
+  final _budgetService = MonthlyBudgetService();
   List<ExpenseEntry> _expenses = [];
+  double? _monthlyBudget;
+  bool _loadingBudget = true;
   bool _loadingExpenses = true;
   bool _expenseLoadFailed = false;
 
@@ -39,14 +43,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openManualExpense() async {
-    final added = await Navigator.of(context)
+    final saved = await Navigator.of(context)
         .push<bool>(MaterialPageRoute(builder: (_) => const ManualExpenseScreen()));
-    if (added == true && mounted) {
-      await _loadExpenses();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('\u0110\u00e3 th\u00eam kho\u1ea3n chi th\u00e0nh c\u00f4ng.')));
-    }
+    if (saved == true && mounted) await _loadExpenses();
+  }
+
+  Future<void> _openExpenseReceipt(ExpenseEntry expense) async {
+    final updated = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => ExpenseReceiptScreen(expense: expense)));
+    if (updated == true && mounted) await _loadExpenses();
   }
 
   Future<void> _openProfile() async {
@@ -78,6 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onBack: () => setState(() => _selectedIndex = 0),
               onProfile: _openProfile,
               onCapture: _openReceiptCapture,
+              onExpensesChanged: _loadExpenses,
             )
           : _selectedIndex == 3
           ? StatisticsScreen(
@@ -118,6 +124,21 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadExpenses();
+    _loadMonthlyBudget();
+  }
+
+  Future<void> _loadMonthlyBudget() async {
+    try {
+      final settings = await _budgetService.load();
+      if (!mounted) return;
+      setState(() {
+        _monthlyBudget = settings.monthlyLimit;
+        _loadingBudget = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingBudget = false);
+    }
   }
 
   Future<void> _loadExpenses() async {
@@ -241,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final today = DateUtils.dateOnly(now);
     final weekDates = List.generate(7, (index) => today.subtract(Duration(days: 6 - index)));
     final weeklyAmounts = weekDates.map(_amountForDay).toList();
-    final peakAmount = weeklyAmounts.fold<double>(0, (highest, amount) => amount > highest ? amount : highest);
+    final peakAmount = weeklyAmounts.fold<double>(0, (peak, amount) => amount > peak ? amount : peak);
     final peakIndex = weeklyAmounts.indexOf(peakAmount);
     const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
@@ -260,16 +281,14 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'H\u00d3A \u0110\u01a0N T\u1ed4NG H\u1ee2P \u00b7 K\u1ef2 ' +
-                      now.month.toString() +
-                      '/' +
-                      now.year.toString(),
+                  'HÓA ĐƠN TỔNG HỢP · KỲ '
+                  '${now.month}/${now.year}',
                   style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
                 ),
               ),
-              Text(
-                'NO. ' + _expenses.length.toString().padLeft(4, '0') + 'VN',
-                style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
+              const Text(
+                'NO. ----VN',
+                style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
               ),
             ],
           ),
@@ -277,17 +296,14 @@ class _HomeScreenState extends State<HomeScreen> {
           const Divider(color: border, height: 1),
           const SizedBox(height: 17),
           const Text(
-            '\u0110\u00e3 chi th\u00e1ng n\u00e0y',
+            'Đã chi tháng này',
             style: TextStyle(fontFamily: AppFonts.body, fontSize: 12, color: muted),
           ),
           const SizedBox(height: 4),
+
           Text(
-            _loadingExpenses
-                ? '...'
-                : _expenseLoadFailed
-                ? '\u2014'
-                : _formatVnd(_totalForMonth(now)) + ' \u20ab',
-            style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 35, fontWeight: FontWeight.bold, color: red),
+            _loadingExpenses ? '...' : '${_formatVnd(_totalForMonth(now))} đ',
+            style: const TextStyle(fontFamily: AppFonts.body, fontSize: 32, fontWeight: FontWeight.bold, color: red),
           ),
           const SizedBox(height: 8),
           Row(
@@ -296,16 +312,18 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
-                  _expenseLoadFailed
-                      ? 'Kh\u00f4ng t\u1ea3i \u0111\u01b0\u1ee3c d\u1eef li\u1ec7u'
-                      : 'Th\u00e1ng tr\u01b0\u1edbc: ' + _formatVnd(_totalForMonth(previousMonth)) + ' \u20ab',
-                  style: const TextStyle(fontFamily: AppFonts.body, fontSize: 10, color: ink),
+                  'Chưa có dữ liệu tháng trước',
+                  style: TextStyle(fontFamily: AppFonts.body, fontSize: 10, color: ink),
                 ),
               ),
               const SizedBox(width: 8),
-              const Text(
-                'M\u1ee5c ti\u00eau: ch\u01b0a \u0111\u1eb7t',
-                style: TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
+              Text(
+                _loadingBudget
+                    ? 'Mục tiêu: ...'
+                    : _monthlyBudget == null
+                    ? 'Mục tiêu: chưa đặt'
+                    : 'Mục tiêu: ${_formatVnd(_monthlyBudget!)} đ',
+                style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
               ),
             ],
           ),
@@ -316,82 +334,86 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               const Expanded(
                 child: Text(
-                  'Nh\u1ecbp chi 7 ng\u00e0y qua',
+                  'Nhịp chi 7 ngày qua',
                   style: TextStyle(fontFamily: AppFonts.body, fontSize: 12, fontWeight: FontWeight.w600, color: ink),
                 ),
               ),
               Text(
-                _loadingExpenses
-                    ? '...'
-                    : _expenseLoadFailed
-                    ? '\u2014'
-                    : peakAmount <= 0
-                    ? '\u0110\u1ec9nh: 0'
-                    : '\u0110\u1ec9nh: ' +
-                          _formatCompactVnd(peakAmount) +
-                          ' (' +
-                          weekdays[weekDates[peakIndex].weekday - 1] +
-                          ')',
-                style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 9, color: muted),
+                peakAmount == 0
+                    ? 'Chưa có dữ liệu'
+                    : 'Đỉnh: ${_formatCompactVnd(peakAmount)} (${weekdays[weekDates[peakIndex].weekday - 1]})',
+                style: const TextStyle(fontFamily: AppFonts.body, fontSize: 9, color: muted),
               ),
             ],
           ),
           const SizedBox(height: 18),
-          _buildWeekChart(),
+          _buildWeekChart(weeklyAmounts),
           const SizedBox(height: 8),
         ],
       ),
     );
   }
 
-  Widget _buildWeekChart() {
-    final today = DateUtils.dateOnly(DateTime.now());
-    const weekdayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-    final dates = List.generate(7, (index) => today.subtract(Duration(days: 6 - index)));
-    final amounts = dates.map(_amountForDay).toList();
-    final maximum = amounts.fold<double>(0, (value, amount) => amount > value ? amount : value);
-    final peakIndex = amounts.indexOf(maximum);
+  Widget _buildWeekChart(List<double> amounts) {
+    final today = DateTime.now();
+    final peakAmount = amounts.fold<double>(0, (highest, amount) => amount > highest ? amount : highest);
+
+    const days = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
     return SizedBox(
       height: 116,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: List.generate(7, (index) {
-          final date = dates[index];
+          final date = today.subtract(Duration(days: 6 - index));
+
+          final isToday = index == 6;
           final amount = amounts[index];
-          final isToday = _isSameDay(date, today);
-          final isPeak = amount > 0 && index == peakIndex;
-          final barHeight = maximum == 0 ? 4.0 : (amount / maximum * 42).clamp(4.0, 42.0).toDouble();
+          final isPeak = peakAmount > 0 && amount == peakAmount;
+          final barHeight = peakAmount == 0 ? 4.0 : (amount == 0 ? 4.0 : 8 + amount / peakAmount * 50);
+
           return Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                SizedBox(
-                  height: 60,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      if (isPeak) ...[
-                        Text(
-                          _formatCompactVnd(amount),
-                          style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 7, color: red),
-                        ),
-                        const SizedBox(height: 2),
-                      ],
-                      Container(
-                        width: 12,
+                if (isPeak)
+                  const Text(
+                    'Đỉnh',
+                    style: TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: red, fontWeight: FontWeight.bold),
+                  )
+                else if (isToday)
+                  const Text(
+                    'H.nay',
+                    style: TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: red),
+                  )
+                else
+                  const SizedBox(height: 10),
+                Tooltip(
+                  message: '${_formatVnd(amount)} đ',
+                  child: Container(
+                    width: 16,
+                    height: barHeight + 4,
+                    padding: const EdgeInsets.only(bottom: 2),
+                    decoration: BoxDecoration(
+                      color: isPeak ? const Color(0xFFFFE7E2) : Colors.transparent,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        width: 10,
                         height: barHeight,
                         decoration: BoxDecoration(
-                          color: amount > 0 ? (isToday ? red : const Color(0xFFD47A69)) : const Color(0xFFD3D0CC),
-                          borderRadius: BorderRadius.circular(2),
+                          color: isPeak ? red : const Color(0xFFD3D0CC),
+                          borderRadius: BorderRadius.circular(3),
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 7),
                 Text(
-                  weekdayLabels[date.weekday - 1],
+                  days[date.weekday - 1],
                   style: TextStyle(
                     fontFamily: AppFonts.mono,
                     fontSize: 9,
@@ -490,7 +512,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Row(
       children: [
         const Text(
-          'G\u1ea7n \u0111\u00e2y',
+          'Gần đây',
           style: TextStyle(fontFamily: AppFonts.body, fontSize: 17, fontWeight: FontWeight.bold, color: ink),
         ),
         const SizedBox(width: 7),
@@ -503,13 +525,13 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const Spacer(),
-      TextButton(
-        onPressed: () => _onTabSelected(1),
-        child: const Text(
-          'Xem t\u1ea5t c\u1ea3 \u203a',
-          style: TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: muted),
+        TextButton(
+          onPressed: () => _onTabSelected(1),
+          child: const Text(
+            'Xem tất cả ›',
+            style: TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: muted),
+          ),
         ),
-      ),
       ],
     );
   }
@@ -517,106 +539,204 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildRecentTransactions() {
     final sortedExpenses = _expenses.toList()..sort((a, b) => b.date.compareTo(a.date));
     final recent = sortedExpenses.take(5).toList();
+    if (recent.isNotEmpty) {
+      return Container(
+        decoration: BoxDecoration(
+          color: paper,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: border),
+          boxShadow: AppTheme.cardShadow,
+        ),
+        child: Column(
+          children: [
+            for (var index = 0; index < recent.length; index++) ...[
+              if (index > 0) const Divider(height: 1, indent: 14, endIndent: 14),
+              _recentExpenseTile(recent[index]),
+            ],
+          ],
+        ),
+      );
+    }
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.symmetric(horizontal: 14, vertical: recent.isEmpty ? 28 : 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 28),
       decoration: BoxDecoration(
         color: paper,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: border),
         boxShadow: AppTheme.cardShadow,
       ),
-      child: _loadingExpenses
-          ? const Padding(
-              padding: EdgeInsets.all(20),
-              child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: red)),
-            )
-          : _expenseLoadFailed
-          ? const Padding(
-              padding: EdgeInsets.all(20),
-              child: Center(child: Text('Kh\u00f4ng t\u1ea3i \u0111\u01b0\u1ee3c giao d\u1ecbch.')),
-            )
-          : recent.isEmpty
-          ? const Column(
-              children: [
-                Icon(Icons.receipt_long_outlined, size: 34, color: muted),
-                SizedBox(height: 12),
-                Text(
-                  'Ch\u01b0a c\u00f3 giao d\u1ecbch n\u00e0o',
-                  style: TextStyle(fontFamily: AppFonts.body, fontSize: 14, fontWeight: FontWeight.w600, color: ink),
-                ),
-                SizedBox(height: 6),
-                Text(
-                  'C\u00e1c kho\u1ea3n thu chi g\u1ea7n \u0111\u00e2y s\u1ebd hi\u1ec7n \u1edf \u0111\u00e2y.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: muted),
-                ),
-              ],
-            )
-          : Column(
-              children: [
-                for (var index = 0; index < recent.length; index++) ...[
-                  _buildExpenseRow(recent[index]),
-                  if (index < recent.length - 1) const Divider(height: 1, color: border),
-                ],
-              ],
-            ),
-    );
-  }
-
-  (IconData, Color, Color) _categoryStyle(String category) => switch (category) {
-    '\u0102n u\u1ed1ng' => (Icons.restaurant_outlined, const Color(0xFFFFF0DB), const Color(0xFFAE5B20)),
-    '\u0110i l\u1ea1i' => (Icons.directions_bus_outlined, const Color(0xFFE8F3F8), const Color(0xFF326B88)),
-    'Mua s\u1eafm' => (Icons.shopping_bag_outlined, const Color(0xFFF8EAF0), const Color(0xFF9C4963)),
-    'H\u00f3a \u0111\u01a1n' => (Icons.receipt_long_outlined, const Color(0xFFF0F1DF), const Color(0xFF687331)),
-    'Gi\u1ea3i tr\u00ed' => (Icons.movie_outlined, const Color(0xFFFCE9E5), const Color(0xFFB84535)),
-    'Y t\u1ebf' => (Icons.local_hospital_outlined, const Color(0xFFE5F3EC), const Color(0xFF34775A)),
-    'Gi\u00e1o d\u1ee5c' => (Icons.menu_book_outlined, const Color(0xFFE9EDF7), const Color(0xFF4B628A)),
-    'Kh\u00e1c' => (Icons.more_horiz, const Color(0xFFEFEEEB), const Color(0xFF655F58)),
-    _ => (Icons.more_horiz, const Color(0xFFEFEEEB), const Color(0xFF655F58)),
-  };
-
-  Widget _buildExpenseRow(ExpenseEntry expense) {
-    final categoryStyle = _categoryStyle(expense.categoryType);
-    final subtitle = expense.note.trim().isEmpty
-        ? _formatDate(expense.date)
-        : _formatDate(expense.date) + ' \u00b7 ' + expense.note.trim();
-    return Material(
-      color: paper,
-      child: ListTile(
-        onTap: () async {
-          final updated = await Navigator.of(context).push<bool>(
-            MaterialPageRoute(builder: (_) => ExpenseReceiptScreen(expense: expense)),
-          );
-          if (updated == true && mounted) await _loadExpenses();
-        },
-        contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-        leading: CircleAvatar(
-          radius: 19,
-          backgroundColor: categoryStyle.$2,
-          child: Icon(categoryStyle.$1, size: 19, color: categoryStyle.$3),
-        ),
-        title: Text(
-          expense.category,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontFamily: AppFonts.body, fontSize: 13, fontWeight: FontWeight.w600, color: ink),
-        ),
-        subtitle: Text(
-          subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontFamily: AppFonts.body, fontSize: 10, color: muted),
-        ),
-        trailing: Text(
-          '- ' + _formatVnd(expense.amount) + ' \u0111',
-          style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 11, fontWeight: FontWeight.bold, color: red),
-        ),
+      child: const Column(
+        children: [
+          Icon(Icons.receipt_long_outlined, size: 34, color: muted),
+          SizedBox(height: 12),
+          Text(
+            'Chưa có giao dịch nào',
+            style: TextStyle(fontFamily: AppFonts.body, fontSize: 14, fontWeight: FontWeight.w600, color: ink),
+          ),
+          SizedBox(height: 6),
+          Text(
+            'Các khoản thu chi gần đây sẽ xuất hiện ở đây.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontFamily: AppFonts.body, fontSize: 11, color: muted),
+          ),
+        ],
       ),
     );
   }
 
   // ================= NHẬP TAY =================
+
+  (IconData, Color, Color) _categoryStyle(String category) {
+    final label = category.toLowerCase();
+    if (label.contains('mua')) {
+      return (Icons.shopping_bag_outlined, const Color(0xFFFFF1F0), const Color(0xFFD65A4A));
+    }
+    if (label.contains('i l')) {
+      return (Icons.directions_bus_outlined, const Color(0xFFF0EEEA), const Color(0xFF6E675F));
+    }
+    if (label.contains('kh')) {
+      return (Icons.more_horiz, const Color(0xFFF0EEEA), const Color(0xFF6E675F));
+    }
+    if (label.contains('h')) {
+      return (Icons.receipt_long_outlined, const Color(0xFFE2EEE7), const Color(0xFF386A51));
+    }
+    if (label.contains('tr')) {
+      return (Icons.movie_outlined, const Color(0xFFFCE9E5), const Color(0xFFB84535));
+    }
+    if (label.startsWith('y')) {
+      return (Icons.local_hospital_outlined, const Color(0xFFE5F3EC), const Color(0xFF34775A));
+    }
+    if (label.contains('d')) {
+      return (Icons.menu_book_outlined, const Color(0xFFE9EDF7), const Color(0xFF4B628A));
+    }
+    if (label.contains('u')) {
+      return (Icons.restaurant_outlined, const Color(0xFFFFF0DB), const Color(0xFFAE5B20));
+    }
+    return (Icons.more_horiz, const Color(0xFFF0EEEA), const Color(0xFF6E675F));
+  }
+
+  String _categoryLabel(String category) {
+    final label = category.toLowerCase();
+    if (label.contains('mua')) return 'MUA SẮM';
+    if (label.contains('i l')) return 'DI CHUYỂN';
+    if (label.contains('kh')) return 'KHÁC';
+    if (label.contains('h')) return 'HÓA ĐƠN';
+    if (label.contains('tr')) return 'GIẢI TRÍ';
+    if (label.startsWith('y')) return 'Y TẾ';
+    if (label.contains('d')) return 'GIÁO DỤC';
+    if (label.contains('u')) return 'ĂN UỐNG';
+    return category.toUpperCase();
+  }
+
+  Widget _recentExpenseTile(ExpenseEntry expense) {
+    final palette = _categoryStyle(expense.categoryType);
+    final category = _categoryLabel(expense.categoryType);
+    final title = expense.location?.isNotEmpty == true ? expense.location! : category;
+    final time = expense.createdAt ?? expense.date;
+    final timeLabel = '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+    final payment = expense.paymentMethod?.trim();
+    final subtitle = (payment?.isNotEmpty ?? false) ? payment! : expense.note.trim();
+    final receiptUrl = expense.receiptImageUrl;
+
+    return InkWell(
+      onTap: () => _openExpenseReceipt(expense),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 88,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Transform.rotate(
+                  angle: -0.035,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: palette.$2,
+                      border: Border.all(color: palette.$3, width: 1.4),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      category,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontFamily: AppFonts.body,
+                        fontSize: 8,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.5,
+                        color: palette.$3,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (receiptUrl != null && receiptUrl.isNotEmpty) ...[
+              SizedBox(
+                width: 62,
+                height: 62,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(5),
+                  child: Image.network(
+                    receiptUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Icon(palette.$1, color: palette.$3),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+            ] else
+              const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: AppFonts.body,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle.isEmpty ? timeLabel : '$timeLabel  ·  $subtitle',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontFamily: AppFonts.body, fontSize: 10, color: muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '- ${_formatVnd(expense.amount)}',
+                    style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 10, fontWeight: FontWeight.bold),
+                  ),
+                  const TextSpan(
+                    text: ' đ',
+                    style: TextStyle(fontFamily: AppFonts.body, fontSize: 10, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              textAlign: TextAlign.right,
+              style: const TextStyle(color: red),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildManualButton() {
     return SizedBox(
@@ -624,7 +744,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: OutlinedButton.icon(
         onPressed: _openManualExpense,
         icon: const Icon(Icons.add_circle_outline, size: 16),
-        label: const Text('NHẬP TAY KHOẢN CHI', style: TextStyle(fontFamily: AppFonts.mono, fontSize: 10)),
+        label: const Text('NHẬP TAY HÓA ĐƠN KHÔNG CÓ BILL', style: TextStyle(fontFamily: AppFonts.mono, fontSize: 10)),
         style: OutlinedButton.styleFrom(
           foregroundColor: muted,
           backgroundColor: Colors.white,

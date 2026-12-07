@@ -1,20 +1,19 @@
-
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/theme/app_theme.dart';
 import 'firebase_options.dart';
 import 'screens/login/login_screen.dart';
-import 'screens/home/home_screen.dart';
+import 'screens/onboarding/onboarding_screen.dart';
+import 'screens/budget/post_login_gate.dart';
 import 'services/auth_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Kết nối Firebase
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   runApp(const ExpenseSnapApp());
 }
@@ -32,6 +31,7 @@ class ExpenseSnapApp extends StatelessWidget {
     );
   }
 }
+
 class SessionGate extends StatefulWidget {
   const SessionGate({super.key});
 
@@ -41,11 +41,15 @@ class SessionGate extends StatefulWidget {
 
 class _SessionGateState extends State<SessionGate> {
   late final Future<bool> _restoreFuture;
+  late final Future<bool> _onboardingSeenFuture;
 
   @override
   void initState() {
     super.initState();
     _restoreFuture = AuthService().restoreSession();
+    _onboardingSeenFuture = SharedPreferences.getInstance().then(
+      (preferences) => preferences.getBool('onboarding_seen_v1') ?? false,
+    );
   }
 
   @override
@@ -54,14 +58,19 @@ class _SessionGateState extends State<SessionGate> {
       future: _restoreFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
 
-        return snapshot.data == true
-            ? const HomeScreen()
-            : const LoginScreen();
+        if (snapshot.data == true) return const PostLoginGate();
+        return FutureBuilder<bool>(
+          future: _onboardingSeenFuture,
+          builder: (context, onboardingSnapshot) {
+            if (onboardingSnapshot.connectionState == ConnectionState.waiting) {
+              return const Scaffold(body: Center(child: CircularProgressIndicator()));
+            }
+            return onboardingSnapshot.data == true ? const LoginScreen() : const OnboardingScreen();
+          },
+        );
       },
     );
   }

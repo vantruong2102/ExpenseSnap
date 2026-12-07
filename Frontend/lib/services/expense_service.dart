@@ -219,8 +219,10 @@ class ExpenseService {
   /// - Ảnh cũ ở Firebase Storage (trước EX-32): xóa nếu được, lỗi chỉ ghi log.
   /// Khoản chi không tồn tại (đã bị xóa) thì không làm gì. Chưa đăng nhập: [StateError].
   ///
-  /// Giao diện xóa (nút + hộp thoại xác nhận) thuộc US-11 (EX-26).
-  Future<void> deleteExpense(String expenseId) async {
+  /// Giao diện xóa (nút + hộp thoại xác nhận) thuộc US-11 (EX-26); màn Giao dịch gọi hàm này khi vuốt để xóa.
+  /// Dữ liệu ảnh được đọc lại từ Firestore theo [ExpenseEntry.id], không dùng bản [expense] có thể đã cũ.
+  Future<void> deleteExpense(ExpenseEntry expense) async {
+    final expenseId = expense.id;
     final user = _auth.currentUser;
     if (user == null) throw StateError('Vui lòng đăng nhập để xóa khoản chi.');
 

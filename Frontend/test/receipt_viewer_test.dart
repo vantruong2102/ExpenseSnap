@@ -96,7 +96,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('PHIẾU CHI TIẾT'), findsOneWidget);
-      expect(find.text('1.250.000₫'), findsOneWidget);
+      expect(find.text('1.250.000 đ'), findsOneWidget);
       expect(find.text('Sửa phiếu chi'), findsOneWidget);
       expect(find.byIcon(Icons.restaurant_outlined), findsOneWidget);
 
