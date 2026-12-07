@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
+import '../../widgets/receipt_image.dart';
+import '../receipt_viewer/receipt_viewer_screen.dart';
 import 'expense_detail_screen.dart';
 import 'manual_expense_screen.dart';
 
@@ -138,7 +140,7 @@ class ExpenseReceiptScreen extends StatelessWidget {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(6),
-          child: SizedBox(width: 88, height: 88, child: _receiptImage(imageUrl)),
+          child: SizedBox(width: 88, height: 88, child: _tappableReceiptImage(imageUrl)),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -174,12 +176,27 @@ class ExpenseReceiptScreen extends StatelessWidget {
     ),
   );
 
+  // EX-39: chạm ảnh nhỏ để xem toàn màn hình (dùng chung màn xem ảnh với màn chi tiết)
+  Widget _tappableReceiptImage(String? imageUrl) {
+    if (imageUrl == null || imageUrl.isEmpty) return _receiptImage(imageUrl);
+    return Builder(
+      builder: (context) => Semantics(
+        button: true,
+        label: 'Xem ảnh hóa đơn toàn màn hình',
+        child: GestureDetector(
+          onTap: () => ReceiptViewerScreen.open(context, imageUrl),
+          child: _receiptImage(imageUrl),
+        ),
+      ),
+    );
+  }
+
   Widget _receiptImage(String? imageUrl) {
     if (imageUrl != null && imageUrl.isNotEmpty) {
-      return Image.network(
-        imageUrl,
+      return ReceiptImage(
+        imageUrl: imageUrl,
         fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => _imagePlaceholder(),
+        errorBuilder: (context) => _imagePlaceholder(),
       );
     }
     return _imagePlaceholder();

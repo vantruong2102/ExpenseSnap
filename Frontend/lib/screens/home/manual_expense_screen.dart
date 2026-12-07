@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
+import '../../widgets/receipt_image.dart';
 
 class ManualExpenseScreen extends StatefulWidget {
   const ManualExpenseScreen({super.key, this.expenseService, this.expense, this.openCameraOnStart = false});
@@ -181,10 +182,19 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
       Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
-      final message = error is ArgumentError || error is StateError
+      final isInputError = error is ArgumentError || error is StateError;
+      final message = isInputError
           ? error.toString().replaceFirst('Invalid argument(s): ', '')
+          : error is ReceiptUploadException
+          ? error.message
           : 'Không thể lưu khoản chi. Vui lòng kiểm tra kết nối và thử lại.';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      // EX-32: lỗi mạng/tải ảnh thì giữ nguyên dữ liệu đã nhập và cho phép thử lại
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: isInputError ? null : SnackBarAction(label: 'Thử lại', onPressed: _save),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -554,7 +564,7 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
                   if (imageBytes != null)
                     Image.memory(imageBytes, fit: BoxFit.cover)
                   else
-                    Image.network(imageUrl!, fit: BoxFit.cover),
+                    ReceiptImage(imageUrl: imageUrl!),
                   if (onRemove != null)
                     Positioned(
                       top: 4,

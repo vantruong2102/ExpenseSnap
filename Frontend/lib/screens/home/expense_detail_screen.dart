@@ -2,12 +2,22 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
+import '../../services/receipt_service.dart';
+import '../../widgets/receipt_image.dart';
+import '../receipt_viewer/receipt_viewer_screen.dart';
 import 'manual_expense_screen.dart';
 
 class ExpenseDetailScreen extends StatefulWidget {
-  const ExpenseDetailScreen({super.key, required this.expense});
+  const ExpenseDetailScreen({
+    super.key,
+    required this.expense,
+    this.receiptService,
+  });
 
   final ExpenseEntry expense;
+
+  /// Dùng để tải ảnh hóa đơn (cần JWT); truyền vào khi test.
+  final ReceiptService? receiptService;
 
   @override
   State<ExpenseDetailScreen> createState() => _ExpenseDetailScreenState();
@@ -15,6 +25,9 @@ class ExpenseDetailScreen extends StatefulWidget {
 
 class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
   bool _deleting = false;
+
+  ExpenseEntry get expense => widget.expense;
+  ReceiptService? get receiptService => widget.receiptService;
 
   static const _red = Color(0xFFBA3A2A);
   static const _ink = Color(0xFF302923);
@@ -52,71 +65,82 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
   }
 
   Future<void> _deleteExpense(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFFFFFDF9),
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        titleTextStyle: const TextStyle(
-          fontFamily: AppFonts.body,
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          color: _ink,
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: const Color(0xFFFFFDF9),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      titleTextStyle: const TextStyle(
+        fontFamily: AppFonts.body,
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+        color: _ink,
+      ),
+      contentTextStyle: const TextStyle(
+        fontFamily: AppFonts.body,
+        fontSize: 13,
+        height: 1.45,
+        color: _ink,
+      ),
+      actionsAlignment: MainAxisAlignment.spaceBetween,
+      actionsPadding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+      buttonPadding: EdgeInsets.zero,
+      title: const Text('Xóa khoản chi?'),
+      content: const Text('Bạn có chắc muốn xóa khoản chi này không?'),
+      actions: [
+        TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: _ink,
+            minimumSize: const Size(132, 44),
+            maximumSize: const Size(132, 44),
+            side: const BorderSide(color: Color(0xFFE8E1D8)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('Hủy'),
         ),
-        contentTextStyle: const TextStyle(fontFamily: AppFonts.body, fontSize: 13, height: 1.45, color: _ink),
-        actionsAlignment: MainAxisAlignment.spaceBetween,
-        actionsPadding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-        buttonPadding: EdgeInsets.zero,
-        actionsOverflowButtonSpacing: 8,
-        title: const Text('Xóa khoản chi?'),
-        content: const Text('Bạn có chắc muốn xóa khoản chi này không?'),
-        actions: [
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: _ink,
-              minimumSize: const Size(132, 44),
-              maximumSize: const Size(132, 44),
-              side: const BorderSide(color: Color(0xFFE8E1D8)),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: _red,
+            minimumSize: const Size(132, 44),
+            maximumSize: const Size(132, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
             ),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Hủy'),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: _red,
-              minimumSize: const Size(132, 44),
-              maximumSize: const Size(132, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Xác nhận xóa'),
-          ),
-        ],
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: const Text('Xác nhận xóa'),
+        ),
+      ],
+    ),
+  );
+
+  if (confirmed != true || !mounted) return;
+
+  setState(() => _deleting = true);
+  try {
+    await ExpenseService().deleteExpense(widget.expense);
+
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop(true);
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Đã xóa khoản chi thành công.')),
+    );
+  } catch (_) {
+    if (!mounted) return;
+    setState(() => _deleting = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Không thể xóa khoản chi. Vui lòng thử lại.'),
       ),
     );
-    if (confirmed != true || !mounted) return;
-
-    setState(() => _deleting = true);
-    try {
-      await ExpenseService().deleteExpense(
-        expenseId: widget.expense.id,
-        receiptImageUrl: widget.expense.receiptImageUrl,
-      );
-      if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
-      Navigator.of(context).pop(true);
-      messenger.showSnackBar(const SnackBar(content: Text('Đã xóa khoản chi thành công.')));
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _deleting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Không thể xóa khoản chi. Vui lòng thử lại.')),
-      );
-    }
   }
+}
 
   @override
   Widget build(BuildContext context) {
@@ -187,7 +211,7 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
             ),
             child: Column(
               children: [
-                _receiptImage(imageUrl),
+                _receiptImage(context, imageUrl),
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -253,18 +277,43 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
     );
   }
 
-  Widget _receiptImage(String? imageUrl) => ClipRRect(
+  // EX-39: chạm ảnh để xem toàn màn hình; không có ảnh thì hiện khung "Không có ảnh"
+  Widget _receiptImage(BuildContext context, String? imageUrl) => ClipRRect(
     borderRadius: BorderRadius.circular(5),
     child: SizedBox(
       width: double.infinity,
       height: 205,
       child: imageUrl != null && imageUrl.isNotEmpty
-          ? Image.network(
-              imageUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => _imagePlaceholder('Không tải được ảnh hóa đơn'),
+          ? Semantics(
+              button: true,
+              label: 'Xem ảnh hóa đơn toàn màn hình',
+              child: GestureDetector(
+                onTap: () => ReceiptViewerScreen.open(context, imageUrl, receiptService: receiptService),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ReceiptImage(
+                      imageUrl: imageUrl,
+                      fit: BoxFit.cover,
+                      receiptService: receiptService,
+                      errorBuilder: (context) => _imagePlaceholder('Không tải được ảnh hóa đơn'),
+                    ),
+                    const Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                        child: Padding(
+                          padding: EdgeInsets.all(6),
+                          child: Icon(Icons.zoom_out_map, size: 16, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             )
-          : _imagePlaceholder('Chưa có ảnh hóa đơn'),
+          : _imagePlaceholder('Không có ảnh'),
     ),
   );
 
