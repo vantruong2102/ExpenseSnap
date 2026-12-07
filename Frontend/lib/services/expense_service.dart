@@ -211,6 +211,19 @@ class ExpenseService {
     }
   }
 
+  Future<void> deleteExpense(ExpenseEntry expense) async {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('Vui lòng đăng nhập để xóa khoản chi.');
+
+    await _firestore.collection('users').doc(user.uid).collection('expenses').doc(expense.id).delete();
+
+    final imageUrl = expense.receiptImageUrl;
+    if (imageUrl != null && imageUrl.isNotEmpty) {
+      // Ảnh ở receipt-service (EX-32) hoặc Firebase Storage cũ; lỗi chỉ ghi log vì khoản chi đã xóa
+      await _deletePreviousImageQuietly(imageUrl);
+    }
+  }
+
   Future<Receipt> _uploadReceiptImage(Uint8List bytes, String? contentType, String expenseId) async {
     try {
       return await _receiptService.uploadReceiptBytes(bytes, contentType: contentType, expenseId: expenseId);
