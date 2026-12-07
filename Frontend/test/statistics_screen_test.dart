@@ -52,15 +52,11 @@ String _total(WidgetTester tester) => tester.widget<Text>(find.byKey(const Value
 void main() {
   late FakeFirebaseFirestore firestore;
 
-  Future<void> addExpense(String uid, String id, double amount, DateTime date) => firestore
-      .collection('users')
-      .doc(uid)
-      .collection('expenses')
-      .doc(id)
-      .set({
+  Future<void> addExpense(String uid, String id, double amount, DateTime date, {String category = 'Ăn uống'}) =>
+      firestore.collection('users').doc(uid).collection('expenses').doc(id).set({
         'amount': amount,
-        'category': 'Ăn uống',
-        'category_type': 'Ăn uống',
+        'category': category,
+        'category_type': category,
         'expense_date': Timestamp.fromDate(date),
         'note': '',
       });
@@ -150,6 +146,107 @@ void main() {
     expect(service.calls, 2);
     expect(find.text('Không tải được dữ liệu chi tiêu.'), findsNothing);
     expect(_total(tester), '1.250.000 ₫');
+  });
+
+  group('biểu đồ tròn theo danh mục (EX-24)', () {
+    setUp(() async {
+      firestore = FakeFirebaseFirestore();
+      await addExpense(_uid, 'an-uong', 45000, DateTime(2026, 12, 6));
+      await addExpense(_uid, 'di-lai', 150000, DateTime(2026, 12, 1), category: 'Đi lại');
+      await addExpense(_uid, 'mua-sam', 300000, DateTime(2026, 12, 10), category: 'Mua sắm');
+      await addExpense(_uid, 'giai-tri', 200000, DateTime(2026, 11, 30), category: 'Giải trí'); // chỉ thuộc kỳ tuần
+      await addExpense('other-user', 'y-te', 9999999, DateTime(2026, 12, 6), category: 'Y tế');
+    });
+
+    void useTallViewport(WidgetTester tester) {
+      tester.view.physicalSize = const Size(420, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+    }
+
+    Map<String, String> legend(WidgetTester tester) {
+      final rows = <String, String>{};
+      for (final element in find.byWidgetPredicate((w) => w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('category-legend-')).evaluate()) {
+        final texts = find
+            .descendant(of: find.byWidget(element.widget), matching: find.byType(Text))
+            .evaluate()
+            .map((e) => (e.widget as Text).data!)
+            .toList();
+        rows[texts[0]] = '${texts[1]} | ${texts[2]}';
+      }
+      return rows;
+    }
+
+    testWidgets('chú thích có tên, số tiền, phần trăm; đổi kỳ thì biểu đồ cập nhật', (tester) async {
+      useTallViewport(tester);
+      await _pumpStatistics(tester, signedInService());
+
+      expect(find.text('THEO DANH MỤC'), findsOneWidget);
+      expect(find.byKey(const ValueKey('category-pie-chart')), findsOneWidget);
+      expect(legend(tester), {
+        'Mua sắm': '300.000 ₫ | 60,6%',
+        'Đi lại': '150.000 ₫ | 30,3%',
+        'Ăn uống': '45.000 ₫ | 9,1%',
+      });
+      expect(legend(tester).keys.toList(), ['Mua sắm', 'Đi lại', 'Ăn uống']);
+
+      await tester.tap(find.text('Tuần'));
+      await tester.pumpAndSettle();
+      expect(legend(tester), {
+        'Giải trí': '200.000 ₫ | 50,6%',
+        'Đi lại': '150.000 ₫ | 38,0%',
+        'Ăn uống': '45.000 ₫ | 11,4%',
+      });
+
+      await tester.tap(find.text('Ngày'));
+      await tester.pumpAndSettle();
+      expect(legend(tester), {'Ăn uống': '45.000 ₫ | 100%'});
+      expect(find.text('Đi lại'), findsNothing);
+      expect(find.text('Y tế'), findsNothing); // dữ liệu của người khác
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('mỗi danh mục một màu khác nhau', (tester) async {
+      useTallViewport(tester);
+      await _pumpStatistics(tester, signedInService());
+
+      final colors = find
+          .byWidgetPredicate((w) => w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('category-color-'))
+          .evaluate()
+          .map((e) => ((e.widget as Container).decoration! as BoxDecoration).color)
+          .toList();
+      expect(colors, hasLength(3));
+      expect(colors.toSet(), hasLength(3));
+    });
+
+    testWidgets('chạm dòng chú thích: giữa biểu đồ hiện phần trăm của danh mục, chạm lại để bỏ chọn', (tester) async {
+      useTallViewport(tester);
+      await _pumpStatistics(tester, signedInService());
+      expect(find.text('Tổng chi'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('category-legend-Đi lại')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tổng chi'), findsNothing);
+      expect(find.text('Đi lại'), findsNWidgets(2)); // chú thích + giữa biểu đồ
+      expect(find.text('30,3%'), findsNWidgets(2));
+
+      await tester.tap(find.byKey(const ValueKey('category-legend-Đi lại')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tổng chi'), findsOneWidget);
+    });
+
+    testWidgets('kỳ không có dữ liệu: hiện thông báo, không vẽ biểu đồ', (tester) async {
+      useTallViewport(tester);
+      firestore = FakeFirebaseFirestore();
+      await addExpense(_uid, 'old', 50000, DateTime(2026, 10, 1), category: 'Mua sắm');
+      await _pumpStatistics(tester, signedInService());
+
+      expect(find.text('Chưa có khoản chi trong kỳ này để vẽ biểu đồ.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('category-pie-chart')), findsNothing);
+    });
   });
 
   group('tab Thống kê ở Trang chủ', () {

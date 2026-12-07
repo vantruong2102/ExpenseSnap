@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency.dart';
 import '../../core/utils/expense_period.dart';
 import '../../services/expense_service.dart';
+import '../../widgets/category_pie_chart.dart';
 import '../../widgets/period_selector.dart';
 
 /// Màn Thống kê (tab "Thống kê").
@@ -117,9 +118,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   /// (`summary.period`, `summary.expenses` đã lọc theo kỳ và bỏ trùng, `summary.total`) và tự xử lý khi không có dữ liệu.
   List<Widget> _buildChartSections(ExpenseSummary summary) {
     return [
-      // US-24 (EX-24): biểu đồ tròn tỷ lệ chi theo danh mục, ví dụ:
-      //   const SizedBox(height: 18),
-      //   _section(title: 'Theo danh mục', child: CategoryPieChart(summary: summary)),
+      // US-24 (EX-24): biểu đồ tròn tỷ lệ chi theo danh mục
+      const SizedBox(height: 18),
+      _section(title: 'Theo danh mục', child: CategoryPieChart(summary: summary)),
       // US-25: biểu đồ cột chi tiêu theo ngày (dùng summary.period.days), ví dụ:
       //   const SizedBox(height: 18),
       //   _section(title: 'Theo ngày', child: DailyBarChart(summary: summary)),
