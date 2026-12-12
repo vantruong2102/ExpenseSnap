@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
 import '../core/constants/api_constants.dart';
+import '../core/utils/receipt_image_format.dart';
 import '../models/receipt.dart';
 import 'api_exception.dart';
 import 'auth_service.dart';
@@ -50,12 +51,18 @@ class ReceiptService {
   Future<Receipt> uploadReceipt(XFile image) async {
     // readAsBytes works on mobile, desktop and web alike
     final bytes = await image.readAsBytes();
+    ReceiptImageFormat.contentTypeOf(bytes);
     return uploadReceiptBytes(bytes, filename: image.name);
   }
 
   /// Tải ảnh lên receipt-service. [expenseId] gắn ảnh với khoản chi (id document Firestore).
   Future<Receipt> uploadReceiptBytes(Uint8List bytes, {String? filename, String? contentType, String? expenseId}) async {
-    final name = filename ?? 'receipt${contentType == 'image/png' ? '.png' : '.jpg'}';
+    final detectedContentType = ReceiptImageFormat.contentTypeOf(bytes);
+    final extension = detectedContentType == 'image/png' ? 'png' : 'jpg';
+    var baseName = filename ?? 'receipt';
+    final extensionIndex = baseName.lastIndexOf('.');
+    if (extensionIndex > 0) baseName = baseName.substring(0, extensionIndex);
+    final name = (baseName.isEmpty ? 'receipt' : baseName) + '.' + extension;
     final response = await _sendAuthorized((token) async {
       // MultipartRequest chỉ gửi được một lần, nên tạo mới cho mỗi lần thử
       final request = http.MultipartRequest('POST', Uri.parse('${ApiConstants.baseUrl}${ApiConstants.receipts}'))

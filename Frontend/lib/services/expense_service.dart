@@ -5,7 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
-import '../models/receipt.dart';
+import '../core/utils/receipt_image_format.dart';
 import 'api_exception.dart';
 import 'receipt_service.dart';
 
@@ -35,7 +35,7 @@ class ExpenseEntry {
   final String? location;
   final String? paymentMethod;
 
-  /// Id hóa đơn ở receipt-service (null nếu không có ảnh hoặc ảnh cũ lưu ở Firebase Storage).
+  /// Id hóa đơn ở receipt-service cũ (null nếu ảnh nằm trong Firebase Storage).
   final int? receiptId;
 
   factory ExpenseEntry.fromDocument(QueryDocumentSnapshot<Map<String, dynamic>> document) {
@@ -79,7 +79,7 @@ class ExpenseService {
     ReceiptService? receiptService,
   }) : _auth = auth ?? FirebaseAuth.instance,
        _firestore = firestore ?? FirebaseFirestore.instance,
-       // Ảnh mới lưu ở receipt-service (EX-32). Firebase Storage chỉ còn dùng để xóa ảnh cũ, nên lấy instance khi cần
+       // Ảnh hóa đơn lưu trong Firebase Storage; khởi tạo Storage khi cần.
        _storageProvider = storage == null ? (() => FirebaseStorage.instance) : (() => storage),
        _receiptService = receiptService ?? ReceiptService();
 
@@ -132,12 +132,14 @@ class ExpenseService {
     }
 
     final expenseRef = _firestore.collection('users').doc(user.uid).collection('expenses').doc();
-    // EX-32: ảnh tải lên receipt-service trước, gắn với id khoản chi; lỗi thì chưa ghi gì vào Firestore
-    final receipt = receiptImageBytes == null
+    // Tải ảnh vào Firebase Storage trước khi ghi khoản chi.
+    final imageContentType = receiptImageBytes == null ? null : ReceiptImageFormat.contentTypeOf(receiptImageBytes);
+    final imageRef = receiptImageBytes == null ? null : _newReceiptImageRef(user.uid, expenseRef.id);
+    final receiptImageUrl = imageRef == null
         ? null
-        : await _uploadReceiptImage(receiptImageBytes, receiptImageContentType, expenseRef.id);
+        : await _uploadReceiptImage(imageRef, receiptImageBytes!, imageContentType!);
 
-    await _deleteReceiptIfWriteFails(receipt, expenseRef.set({
+    await _deleteStorageImageIfWriteFails(imageRef, expenseRef.set({
       'amount': amount,
       'category': category,
       'category_type': normalizedCategoryType,
@@ -145,8 +147,8 @@ class ExpenseService {
       'note': note.trim(),
       'location': (location?.trim().isEmpty ?? true) ? null : location!.trim(),
       'payment_method': paymentMethod,
-      'receipt_id': receipt?.id,
-      'receipt_image_url': receipt == null ? null : _imagePathOf(receipt),
+      'receipt_id': null,
+      'receipt_image_url': receiptImageUrl,
       'created_at': FieldValue.serverTimestamp(),
     }));
   }
@@ -182,17 +184,17 @@ class ExpenseService {
     if (expenseDay.isAfter(todayDate)) throw ArgumentError('Ngày chi không được ở tương lai.');
 
     final expenseRef = _firestore.collection('users').doc(user.uid).collection('expenses').doc(expenseId);
-    // EX-32: ảnh mới tải lên receipt-service trước; lỗi thì khoản chi giữ nguyên
-    final newReceipt = receiptImageBytes == null
+    // Tải ảnh mới vào Firebase Storage trước; lỗi thì khoản chi giữ nguyên.
+    final imageContentType = receiptImageBytes == null ? null : ReceiptImageFormat.contentTypeOf(receiptImageBytes);
+    final newImageRef = receiptImageBytes == null ? null : _newReceiptImageRef(user.uid, expenseId);
+    final newImageUrl = newImageRef == null
         ? null
-        : await _uploadReceiptImage(receiptImageBytes, receiptImageContentType, expenseId);
-    final keepPrevious = newReceipt == null && !removeReceiptImage;
-    final receiptImageUrl = newReceipt != null
-        ? _imagePathOf(newReceipt)
-        : (keepPrevious ? previousReceiptImageUrl : null);
-    final receiptId = newReceipt?.id ?? (keepPrevious ? ReceiptService.receiptIdFromImageUrl(previousReceiptImageUrl) : null);
+        : await _uploadReceiptImage(newImageRef, receiptImageBytes!, imageContentType!);
+    final keepPrevious = newImageUrl == null && !removeReceiptImage;
+    final receiptImageUrl = newImageUrl ?? (keepPrevious ? previousReceiptImageUrl : null);
+    final receiptId = keepPrevious ? ReceiptService.receiptIdFromImageUrl(previousReceiptImageUrl) : null;
 
-    await _deleteReceiptIfWriteFails(newReceipt, expenseRef.update({
+    await _deleteStorageImageIfWriteFails(newImageRef, expenseRef.update({
       'amount': amount,
       'category': category.trim(),
       'category_type': categoryType,
@@ -211,12 +213,12 @@ class ExpenseService {
     }
   }
 
-  /// US-17 (EX-33): xóa khoản chi cùng ảnh hóa đơn đính kèm (bản ghi + file ở receipt-service).
+  /// Xóa khoản chi cùng ảnh đính kèm (Firebase Storage hoặc receipt-service cũ).
   ///
   /// Xóa ảnh TRƯỚC rồi mới xóa khoản chi, để không bao giờ còn ảnh mồ côi:
   /// - Xóa ảnh lỗi (mất mạng, máy chủ lỗi): ném [ReceiptDeleteException], khoản chi giữ nguyên, gọi lại để thử lại.
   /// - Ảnh đã không còn (404): coi như đã xóa, tiếp tục xóa khoản chi.
-  /// - Ảnh cũ ở Firebase Storage (trước EX-32): xóa nếu được, lỗi chỉ ghi log.
+  /// - Ảnh trong Firebase Storage: xóa trước khi xóa bản ghi khoản chi.
   /// Khoản chi không tồn tại (đã bị xóa) thì không làm gì. Chưa đăng nhập: [StateError].
   ///
   /// Giao diện xóa (nút + hộp thoại xác nhận) thuộc US-11 (EX-26); màn Giao dịch gọi hàm này khi vuốt để xóa.
@@ -241,7 +243,13 @@ class ExpenseService {
         throw ReceiptDeleteException(error.message);
       }
     } else if (imageUrl != null && imageUrl.isNotEmpty) {
-      await _deletePreviousImageQuietly(imageUrl);
+      try {
+        await _storageProvider().refFromURL(imageUrl).delete();
+      } on FirebaseException catch (error) {
+        if (error.code != 'object-not-found') {
+          throw ReceiptDeleteException(error.message ?? 'Không xóa được ảnh trong Firebase Storage.');
+        }
+      }
     }
 
     await expenseRef.delete();
@@ -265,26 +273,35 @@ class ExpenseService {
     return deleted;
   }
 
-  Future<Receipt> _uploadReceiptImage(Uint8List bytes, String? contentType, String expenseId) async {
+  Reference _newReceiptImageRef(String userId, String expenseId) {
+    final imageId = _firestore.collection('users').doc(userId).collection('expenses').doc().id;
+    return _storageProvider().ref('users/$userId/expenses/$expenseId/receipt_$imageId');
+  }
+
+  Future<String> _uploadReceiptImage(Reference imageRef, Uint8List bytes, String contentType) async {
     try {
-      return await _receiptService.uploadReceiptBytes(bytes, contentType: contentType, expenseId: expenseId);
-    } on ApiException catch (error) {
-      throw ReceiptUploadException(error.message);
+      await imageRef.putData(bytes, SettableMetadata(contentType: contentType));
+      return await imageRef.getDownloadURL();
+    } on FirebaseException catch (error) {
+      try {
+        await imageRef.delete();
+      } catch (cleanupError) {
+        debugPrint('Không dọn được ảnh Storage tải lên lỗi: $cleanupError');
+      }
+      throw ReceiptUploadException(error.message ?? 'Không tải được ảnh lên Firebase Storage.');
     }
   }
 
-  String _imagePathOf(Receipt receipt) => receipt.imagePath ?? ReceiptService.imagePathFor(receipt.id);
-
-  /// Ghi Firestore thất bại sau khi ảnh đã tải lên: xóa ảnh vừa tải để không để lại dữ liệu rác.
-  Future<void> _deleteReceiptIfWriteFails(Receipt? receipt, Future<void> write) async {
+  /// Firestore ghi thất bại sau khi upload: dọn ảnh vừa tải lên để tránh file mồ côi.
+  Future<void> _deleteStorageImageIfWriteFails(Reference? imageRef, Future<void> write) async {
     try {
       await write;
     } catch (_) {
-      if (receipt != null) {
+      if (imageRef != null) {
         try {
-          await _receiptService.deleteReceipt(receipt.id);
+          await imageRef.delete();
         } catch (error) {
-          debugPrint('Không xóa được hóa đơn #${receipt.id} sau khi lưu khoản chi lỗi: $error');
+          debugPrint('Không dọn được ảnh Storage sau khi lưu khoản chi lỗi: $error');
         }
       }
       rethrow;
