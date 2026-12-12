@@ -76,7 +76,7 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> with Widget
 
   Future<void> _loadReceipts() async {
     try {
-      final receipts = await _receiptService.listReceipts();
+      final receipts = await _receiptService.listFirebaseReceipts();
       if (mounted) setState(() => _receipts = receipts);
     } on ApiException {
       // The header simply shows 0 when the list cannot be loaded

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/receipt_image_format.dart';
 import '../../services/expense_service.dart';
 import '../../widgets/receipt_image.dart';
 
@@ -38,7 +39,6 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
   final _customCategoryController = TextEditingController();
   final _imagePicker = ImagePicker();
   Uint8List? _receiptImageBytes;
-  String? _receiptImageContentType;
   bool _removeExistingReceiptImage = false;
   late final ExpenseService _expenseService = widget.expenseService ?? ExpenseService();
   DateTime _expenseDate = DateUtils.dateOnly(DateTime.now());
@@ -114,7 +114,6 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
     setState(() {
       if (_receiptImageBytes != null) {
         _receiptImageBytes = null;
-        _receiptImageContentType = null;
       } else {
         _removeExistingReceiptImage = true;
       }
@@ -126,15 +125,19 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
       final image = await _imagePicker.pickImage(source: source, maxWidth: 1600, imageQuality: 85);
       if (image == null) return;
       final bytes = await image.readAsBytes();
+      ReceiptImageFormat.contentTypeOf(bytes);
       if (!mounted) return;
-      setState(() {
-        _receiptImageBytes = bytes;
-        _receiptImageContentType = image.mimeType;
-      });
+      setState(() => _receiptImageBytes = bytes);
+    } on FormatException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message.toString())),
+        );
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Kh\u00f4ng th\u1ec3 m\u1edf \u1ea3nh. Vui l\u00f2ng th\u1eed l\u1ea1i.')),
+          const SnackBar(content: Text('Không thể mở ảnh. Vui lòng thử lại.')),
         );
       }
     }
@@ -163,7 +166,6 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
           previousReceiptImageUrl: expense.receiptImageUrl,
           removeReceiptImage: _removeExistingReceiptImage,
           receiptImageBytes: _receiptImageBytes,
-          receiptImageContentType: _receiptImageContentType,
         );
       } else {
         await _expenseService.addExpense(
@@ -175,7 +177,6 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
           location: _locationController.text,
           paymentMethod: _selectedPaymentMethod,
           receiptImageBytes: _receiptImageBytes,
-          receiptImageContentType: _receiptImageContentType,
         );
       }
       if (!mounted) return;
@@ -207,7 +208,6 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
     _locationController.clear();
     _customCategoryController.clear();
     _receiptImageBytes = null;
-    _receiptImageContentType = null;
     _removeExistingReceiptImage = false;
     final expense = widget.expense;
     setState(() {
