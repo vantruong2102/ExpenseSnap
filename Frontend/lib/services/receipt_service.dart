@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
@@ -12,12 +15,24 @@ import 'api_exception.dart';
 import 'auth_service.dart';
 
 class ReceiptService {
-  ReceiptService({http.Client? client, AuthSession? session, this.authService})
+  ReceiptService({
+    http.Client? client,
+    AuthSession? session,
+    this.authService,
+    FirebaseAuth? firebaseAuth,
+    FirebaseStorage? firebaseStorage,
+  })
     : _client = client ?? http.Client(),
-      _session = session ?? AuthSession.instance;
+      _session = session ?? AuthSession.instance,
+      _authProvider = firebaseAuth == null ? (() => FirebaseAuth.instance) : (() => firebaseAuth),
+      _storageProvider = firebaseStorage == null ? (() => FirebaseStorage.instance) : (() => firebaseStorage);
 
   final http.Client _client;
   final AuthSession _session;
+  final FirebaseAuth Function() _authProvider;
+  final FirebaseStorage Function() _storageProvider;
+
+  bool get _firebaseReady => Firebase.apps.isNotEmpty;
 
   /// Dùng để lấy lại JWT khi hết hạn; mặc định tạo AuthService dùng chung client và session.
   final AuthService? authService;
@@ -45,7 +60,8 @@ class ReceiptService {
 
     if (response.statusCode != 200) throw ApiException.fromResponse(response);
     final body = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
-    return body.map((item) => Receipt.fromJson(item as Map<String, dynamic>)).toList();
+    final receipts = body.map((item) => Receipt.fromJson(item as Map<String, dynamic>)).toList();
+    return Future.wait(receipts.map(_withFirebaseImage));
   }
 
   Future<Receipt> uploadReceipt(XFile image) async {
@@ -73,11 +89,23 @@ class ReceiptService {
     });
 
     if (response.statusCode != 201) throw ApiException.fromResponse(response);
-    return Receipt.fromJson(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+    final receipt = Receipt.fromJson(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+    return _uploadFirebaseCopy(receipt, bytes, detectedContentType);
   }
 
   /// Xóa hóa đơn (bản ghi và file ảnh). Hóa đơn không còn tồn tại (404) coi như đã xóa.
   Future<void> deleteReceipt(int receiptId) async {
+    if (_firebaseReady) {
+      final user = _authProvider().currentUser;
+      if (user == null) throw const ApiException('Vui lòng đăng nhập lại để xóa hóa đơn.');
+      for (final extension in const ['jpg', 'png']) {
+        try {
+          await _storageProvider().ref(_firebaseReceiptPath(user.uid, receiptId, extension)).delete();
+        } on FirebaseException catch (error) {
+          if (error.code != 'object-not-found' && error.code != 'storage/object-not-found') rethrow;
+        }
+      }
+    }
     final response = await _sendAuthorized(
       (token) => _client.delete(
         Uri.parse('${ApiConstants.baseUrl}${ApiConstants.receipts}$receiptId/'),
@@ -86,6 +114,63 @@ class ReceiptService {
     );
     if (response.statusCode != 204 && response.statusCode != 404) throw ApiException.fromResponse(response);
   }
+
+  Future<Receipt> _uploadFirebaseCopy(Receipt receipt, Uint8List bytes, String contentType) async {
+    if (!_firebaseReady) return receipt;
+    final user = _authProvider().currentUser;
+    if (user == null) {
+      await _deleteReceiptRecord(receipt.id);
+      throw const ApiException('Vui lòng đăng nhập Firebase để lưu ảnh hóa đơn.');
+    }
+
+    final extension = contentType == 'image/png' ? 'png' : 'jpg';
+    final ref = _storageProvider().ref(_firebaseReceiptPath(user.uid, receipt.id, extension));
+    try {
+      await ref.putData(bytes, SettableMetadata(contentType: contentType));
+      return receipt.copyWith(imageUrl: await ref.getDownloadURL());
+    } on FirebaseException catch (error) {
+      try {
+        await ref.delete();
+      } on FirebaseException {
+        // Ignore cleanup failures; report the original upload error.
+      }
+      await _deleteReceiptRecord(receipt.id);
+      throw ApiException(error.message ?? 'Không thể lưu ảnh hóa đơn vào Firebase Storage.');
+    }
+  }
+
+  Future<Receipt> _withFirebaseImage(Receipt receipt) async {
+    if (!_firebaseReady) return receipt;
+    final user = _authProvider().currentUser;
+    if (user == null) return receipt;
+    final extension = _extensionFromUrl(receipt.imageUrl);
+    try {
+      final url = await _storageProvider()
+          .ref(_firebaseReceiptPath(user.uid, receipt.id, extension))
+          .getDownloadURL();
+      return receipt.copyWith(imageUrl: url);
+    } on FirebaseException catch (error) {
+      if (error.code == 'object-not-found' || error.code == 'storage/object-not-found') return receipt;
+      rethrow;
+    }
+  }
+
+  Future<void> _deleteReceiptRecord(int receiptId) async {
+    final response = await _sendAuthorized(
+      (token) => _client.delete(
+        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.receipts}$receiptId/'),
+        headers: {'Authorization': 'Bearer $token'},
+      ),
+    );
+    if (response.statusCode != 204 && response.statusCode != 404) throw ApiException.fromResponse(response);
+  }
+
+  static String _firebaseReceiptPath(String uid, int id, String extension) =>
+      'users/$uid/receipts/receipt_$id.$extension';
+
+  static String _extensionFromUrl(String url) => Uri.tryParse(url)?.path.toLowerCase().endsWith('.png') == true
+      ? 'png'
+      : 'jpg';
 
   /// US-17 (EX-33): dọn ảnh mồ côi. Gửi id các khoản chi còn tồn tại; receipt-service xóa ảnh (bản ghi + file)
   /// gắn với khoản chi không còn trong danh sách và đã tải lên quá 10 phút. Trả về số ảnh đã xóa.

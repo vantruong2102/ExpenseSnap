@@ -26,4 +26,12 @@ class Receipt {
       expenseId: json['expense_id'] as String? ?? '',
     );
   }
+
+  Receipt copyWith({String? imageUrl}) => Receipt(
+    id: id,
+    imageUrl: imageUrl ?? this.imageUrl,
+    createdAt: createdAt,
+    imagePath: imagePath,
+    expenseId: expenseId,
+  );
 }

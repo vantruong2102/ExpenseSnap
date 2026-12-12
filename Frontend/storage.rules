@@ -26,5 +26,16 @@ service firebase.storage {
           && receiptFile.matches('receipt(_[A-Za-z0-9]+)?');
     }
 
+    match /users/{userId}/receipts/{receiptFile} {
+      allow read, delete: if request.auth != null
+          && request.auth.uid == userId
+          && receiptFile.matches('receipt_[0-9]+\\.(jpg|png)');
+      allow create, update: if request.auth != null
+          && request.auth.uid == userId
+          && receiptFile.matches('receipt_[0-9]+\\.(jpg|png)')
+          && request.resource.size < 10 * 1024 * 1024
+          && request.resource.contentType.matches('image/(jpeg|png)');
+    }
+
   }
 }
