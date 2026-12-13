@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../models/receipt.dart';
 import 'api_exception.dart';
+import 'budget_alert_service.dart';
 import 'receipt_service.dart';
 
 class ExpenseEntry {
@@ -77,16 +78,19 @@ class ExpenseService {
     FirebaseFirestore? firestore,
     FirebaseStorage? storage,
     ReceiptService? receiptService,
+    BudgetAlertService? budgetAlertService,
   }) : _auth = auth ?? FirebaseAuth.instance,
        _firestore = firestore ?? FirebaseFirestore.instance,
        // Ảnh mới lưu ở receipt-service (EX-32). Firebase Storage chỉ còn dùng để xóa ảnh cũ, nên lấy instance khi cần
        _storageProvider = storage == null ? (() => FirebaseStorage.instance) : (() => storage),
-       _receiptService = receiptService ?? ReceiptService();
+       _receiptService = receiptService ?? ReceiptService(),
+       _budgetAlertService = budgetAlertService ?? BudgetAlertService();
 
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
   final FirebaseStorage Function() _storageProvider;
   final ReceiptService _receiptService;
+  final BudgetAlertService _budgetAlertService;
 
   Future<List<ExpenseEntry>> listExpenses() async {
     final user = _auth.currentUser;
@@ -131,6 +135,8 @@ class ExpenseService {
       throw ArgumentError('Ngày chi phải trong 30 ngày gần đây và không vượt quá hôm nay.');
     }
 
+    await _checkMonthlyBudget(user.uid, expenseDay, amount);
+
     final expenseRef = _firestore.collection('users').doc(user.uid).collection('expenses').doc();
     // EX-32: ảnh tải lên receipt-service trước, gắn với id khoản chi; lỗi thì chưa ghi gì vào Firestore
     final receipt = receiptImageBytes == null
@@ -149,6 +155,46 @@ class ExpenseService {
       'receipt_image_url': receipt == null ? null : _imagePathOf(receipt),
       'created_at': FieldValue.serverTimestamp(),
     }));
+  }
+
+  Future<void> _checkMonthlyBudget(String userId, DateTime expenseDate, double attemptedAmount) async {
+    final userRef = _firestore.collection('users').doc(userId);
+    final userSnapshot = await userRef.get();
+    final limit = (userSnapshot.data()?['monthly_budget'] as num?)?.toDouble();
+    if (limit == null || !limit.isFinite || limit <= 0) return;
+
+    final monthStart = DateTime(expenseDate.year, expenseDate.month);
+    final nextMonth = DateTime(expenseDate.year, expenseDate.month + 1);
+    final expenseSnapshot = await userRef
+        .collection('expenses')
+        .where('expense_date', isGreaterThanOrEqualTo: Timestamp.fromDate(monthStart))
+        .where('expense_date', isLessThan: Timestamp.fromDate(nextMonth))
+        .get();
+    final currentTotal = expenseSnapshot.docs.fold<double>(
+      0,
+      (total, document) => total + ((document.data()['amount'] as num?)?.toDouble() ?? 0),
+    );
+    if (currentTotal + attemptedAmount <= limit) return;
+
+    BudgetAlertResult? alertResult;
+    try {
+      alertResult = await _budgetAlertService.sendExceededAlert(
+        monthlyLimit: limit,
+        currentTotal: currentTotal,
+        attemptedAmount: attemptedAmount,
+        month: '${expenseDate.year.toString().padLeft(4, '0')}-${expenseDate.month.toString().padLeft(2, '0')}',
+      );
+    } catch (_) {
+      // Vẫn chặn lưu khoản chi nếu email/backend đang lỗi.
+    }
+    throw ExpenseBudgetExceededException(
+      monthlyLimit: limit,
+      currentTotal: currentTotal,
+      attemptedAmount: attemptedAmount,
+      emailSent: alertResult?.sent ?? false,
+      emailAlreadySent: alertResult?.alreadySent ?? false,
+      alertRecipient: alertResult?.recipient,
+    );
   }
 
   Future<void> updateExpense({
@@ -304,6 +350,33 @@ class ExpenseService {
       debugPrint('Không xóa được ảnh hóa đơn cũ ($imageUrl): $error');
     }
   }
+}
+
+class ExpenseBudgetExceededException implements Exception {
+  const ExpenseBudgetExceededException({
+    required this.monthlyLimit,
+    required this.currentTotal,
+    required this.attemptedAmount,
+    required this.emailSent,
+    required this.emailAlreadySent,
+    this.alertRecipient,
+  });
+
+  final double monthlyLimit;
+  final double currentTotal;
+  final double attemptedAmount;
+  final bool emailSent;
+  final bool emailAlreadySent;
+  final String? alertRecipient;
+
+  String get message {
+    final monthTotal = currentTotal + attemptedAmount;
+    return 'Không thể lưu khoản chi: tổng chi tháng sẽ là ${_formatVnd(monthTotal)}, '
+        'vượt hạn mức ${_formatVnd(monthlyLimit)}.';
+  }
+
+  static String _formatVnd(double amount) =>
+      '${amount.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.')} đ';
 }
 
 /// Tải ảnh hóa đơn lên thất bại (mất mạng, máy chủ lỗi...); khoản chi chưa được lưu, có thể thử lại.

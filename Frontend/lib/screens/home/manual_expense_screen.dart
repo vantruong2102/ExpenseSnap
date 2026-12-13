@@ -182,8 +182,11 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
       Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
-      final isInputError = error is ArgumentError || error is StateError;
-      final message = isInputError
+      final isInputError =
+          error is ArgumentError || error is StateError || error is ExpenseBudgetExceededException;
+      final message = error is ExpenseBudgetExceededException
+          ? error.message
+          : isInputError
           ? error.toString().replaceFirst('Invalid argument(s): ', '')
           : error is ReceiptUploadException
           ? error.message
