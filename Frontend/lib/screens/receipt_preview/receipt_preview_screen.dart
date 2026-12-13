@@ -43,6 +43,9 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
       final receipt = await _receiptService.uploadReceipt(widget.image);
       if (!mounted) return;
       Navigator.of(context).pop(receipt);
+    } on FormatException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message.toString())));
     } on ApiException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));

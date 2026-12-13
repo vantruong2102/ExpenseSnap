@@ -12,15 +12,29 @@ service firebase.storage {
       allow delete: if request.auth != null
           && request.auth.uid == userId;
     }
-    match /users/{userId}/expenses/{expenseId}/receipt {
+    match /users/{userId}/expenses/{expenseId}/{receiptFile} {
       allow read: if request.auth != null
-          && request.auth.uid == userId;
+          && request.auth.uid == userId
+          && receiptFile.matches('receipt(_[A-Za-z0-9]+)?');
       allow create, update: if request.auth != null
           && request.auth.uid == userId
+          && receiptFile.matches('receipt(_[A-Za-z0-9]+)?')
           && request.resource.size < 5 * 1024 * 1024
-          && request.resource.contentType.matches('image/.*');
+          && request.resource.contentType.matches('image/(jpeg|png)');
       allow delete: if request.auth != null
-          && request.auth.uid == userId;
+          && request.auth.uid == userId
+          && receiptFile.matches('receipt(_[A-Za-z0-9]+)?');
+    }
+
+    match /users/{userId}/receipts/{receiptFile} {
+      allow read, delete: if request.auth != null
+          && request.auth.uid == userId
+          && receiptFile.matches('receipt_[0-9]+\\.(jpg|png)');
+      allow create, update: if request.auth != null
+          && request.auth.uid == userId
+          && receiptFile.matches('receipt_[0-9]+\\.(jpg|png)')
+          && request.resource.size < 10 * 1024 * 1024
+          && request.resource.contentType.matches('image/(jpeg|png)');
     }
 
   }

@@ -1,5 +1,6 @@
 from django.core.validators import RegexValidator
 from django.urls import reverse
+from PIL import Image, UnidentifiedImageError
 from rest_framework import serializers
 
 from receipts.models import Receipt
@@ -31,6 +32,20 @@ class ReceiptSerializer(serializers.ModelSerializer):
     def validate_image(self, value):
         if value.size > MAX_RECEIPT_SIZE_MB * 1024 * 1024:
             raise serializers.ValidationError(f'Ảnh hóa đơn không được vượt quá {MAX_RECEIPT_SIZE_MB}MB.')
+
+        image_format = None
+        try:
+            value.seek(0)
+            with Image.open(value) as image:
+                image_format = image.format
+                image.verify()
+        except (UnidentifiedImageError, OSError, ValueError):
+            raise serializers.ValidationError('Chỉ hỗ trợ ảnh JPG/JPEG hoặc PNG.')
+        finally:
+            value.seek(0)
+
+        if image_format not in {'JPEG', 'PNG'}:
+            raise serializers.ValidationError('Chỉ hỗ trợ ảnh JPG/JPEG hoặc PNG.')
         return value
 
 

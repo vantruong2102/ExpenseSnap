@@ -26,4 +26,5 @@ class Receipt {
       expenseId: json['expense_id'] as String? ?? '',
     );
   }
+
 }
