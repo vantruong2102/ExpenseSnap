@@ -281,10 +281,13 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> with Widget
             tooltip: 'Tài khoản cá nhân',
             icon: Icons.account_circle_outlined,
             filled: true,
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ProfileScreen()),
+            onPressed: () async {
+              final index = await Navigator.of(context).push<int>(
+                MaterialPageRoute<int>(builder: (_) => const ProfileScreen()),
               );
+              // Quay lại hoặc chọn tab camera thì giữ màn hình chụp hiện tại.
+              if (!mounted || index == null || index == 2) return;
+              Navigator.of(context).pop(index);
             },
           ),
         ],

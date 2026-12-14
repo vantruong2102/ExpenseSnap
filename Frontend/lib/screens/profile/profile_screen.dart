@@ -6,7 +6,6 @@ import '../../services/login_service.dart';
 import 'edit_personal_info_screen.dart';
 import 'security_screen.dart';
 import '../login/login_screen.dart';
-import '../receipt_capture/receipt_capture_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -450,7 +449,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Navigator.of(context).pop(1);
             }),
             _cameraNav(),
-            _navItem(Icons.bar_chart_outlined, 'Thống kê', _comingSoon),
+            _navItem(Icons.bar_chart_outlined, 'Thống kê', () => Navigator.of(context).pop(3)),
             _navItem(Icons.person, 'Cá nhân', () {}, selected: true),
           ],
         ),
@@ -486,7 +485,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _cameraNav() {
     return Expanded(
       child: InkWell(
-        onTap: () { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReceiptCaptureScreen())); },
+        onTap: () => Navigator.of(context).pop(2),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
