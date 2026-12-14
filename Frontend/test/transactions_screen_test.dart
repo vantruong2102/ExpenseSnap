@@ -30,6 +30,7 @@ void main() {
       ),
     );
 
+    await tester.pumpAndSettle();
     expect(find.text('Giao dịch'), findsOneWidget);
     expect(find.text('Danh sách'), findsOneWidget);
     expect(find.text('Không tìm thấy khoản chi phù hợp'), findsOneWidget);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
+import '../../widgets/receipt_image.dart';
 import 'daily_expenses_screen.dart';
 
 class TransactionsScreen extends StatefulWidget {
@@ -93,13 +94,35 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       .where((expense) => expense.date.year == _selectedMonth.year && expense.date.month == _selectedMonth.month)
       .toList();
 
+  static final _searchReplacements = <RegExp, String>{
+    RegExp('[àáảãạăằắẳẵặâầấẩẫậ]'): 'a',
+    RegExp('[èéẻẽẹêềếểễệ]'): 'e',
+    RegExp('[ìíỉĩị]'): 'i',
+    RegExp('[òóỏõọôồốổỗộơờớởỡợ]'): 'o',
+    RegExp('[ùúủũụưừứửữự]'): 'u',
+    RegExp('[ỳýỷỹỵ]'): 'y',
+    RegExp('đ'): 'd',
+    RegExp(r'[\u0300-\u036f]'): '',
+    RegExp(r'\s+'): ' ',
+  };
+
+  static String _normalizeSearch(String value) {
+    var text = value.toLowerCase();
+    for (final entry in _searchReplacements.entries) {
+      text = text.replaceAll(entry.key, entry.value);
+    }
+    return text.trim();
+  }
+
   List<ExpenseEntry> get _visibleExpenses {
-    final query = _query.trim().toLowerCase();
+    final query = _normalizeSearch(_query);
     return _monthExpenses.where((expense) {
-      final matchesCategory = _selectedCategories.isEmpty || _selectedCategories.contains(expense.categoryType);
-      final searchable = '${expense.category} ${expense.categoryType} ${expense.location ?? ''} ${expense.note}'
-          .toLowerCase();
-      return matchesCategory && (query.isEmpty || searchable.contains(query));
+      if (_selectedCategories.isNotEmpty && !_selectedCategories.contains(expense.categoryType)) return false;
+      if (query.isEmpty) return true;
+      final searchable = _normalizeSearch(
+        '${expense.category} ${expense.categoryType} ${expense.location ?? ''} ${expense.note}',
+      );
+      return searchable.contains(query);
     }).toList()..sort((a, b) => b.date.compareTo(a.date));
   }
 
@@ -529,51 +552,90 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     ),
   );
 
+  String? _latestReceiptUrl(List<ExpenseEntry> expenses) {
+    DateTime? latest;
+    String? url;
+    for (final expense in expenses) {
+      final image = expense.receiptImageUrl?.trim();
+      if (image == null || image.isEmpty) continue;
+      final addedAt = expense.receiptImageAddedAt ?? expense.createdAt ?? expense.date;
+      if (latest == null || addedAt.isAfter(latest)) {
+        latest = addedAt;
+        url = image;
+      }
+    }
+    return url;
+  }
+
   Widget _buildDayCell(int day) {
     final date = DateTime(_selectedMonth.year, _selectedMonth.month, day);
     final dayExpenses = _monthExpenses.where((expense) => _isSameDay(expense.date, date)).toList();
     final total = dayExpenses.fold<double>(0, (sum, expense) => sum + expense.amount);
     final hasExpenses = dayExpenses.isNotEmpty;
+    final imageUrl = _latestReceiptUrl(dayExpenses);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: () => _openDay(date, dayExpenses),
         borderRadius: BorderRadius.circular(5),
         child: Container(
-          padding: const EdgeInsets.all(4),
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: hasExpenses ? const Color(0xFFFFF0DB) : const Color(0xFFFFFDF9),
             border: Border.all(color: hasExpenses ? const Color(0xFFE5A239) : const Color(0xFFEDE7DF)),
             borderRadius: BorderRadius.circular(5),
           ),
-          alignment: Alignment.topLeft,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              Text(
-                '$day',
-                style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 8, color: muted),
-              ),
-              if (hasExpenses) ...[
-                const Spacer(),
-                Text(
-                  _compactVnd(total),
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
-                  style: const TextStyle(
-                    fontFamily: AppFonts.mono,
-                    fontSize: 7,
-                    fontWeight: FontWeight.bold,
-                    color: red,
-                  ),
+              if (imageUrl != null)
+                ReceiptImage(
+                  key: ValueKey(imageUrl),
+                  imageUrl: imageUrl,
+                  cacheWidth: 192,
+                  errorBuilder: (_) => const SizedBox.shrink(),
                 ),
-              ],
+              Padding(
+                padding: const EdgeInsets.all(2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _dayLabel('$day', imageUrl != null),
+                    if (hasExpenses)
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: _dayLabel(_compactVnd(total), imageUrl != null, amount: true),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _dayLabel(String text, bool hasImage, {bool amount = false}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+    decoration: BoxDecoration(
+      color: hasImage ? const Color(0xF2FFFDF9) : null,
+      borderRadius: BorderRadius.circular(3),
+    ),
+    child: Text(
+      text,
+      maxLines: 1,
+      style: TextStyle(
+        fontFamily: AppFonts.mono,
+        fontSize: amount ? 7 : 8,
+        fontWeight: amount || hasImage ? FontWeight.bold : FontWeight.normal,
+        color: amount ? red : (hasImage ? ink : muted),
+      ),
+    ),
+  );
 
   Future<void> _openDay(DateTime date, List<ExpenseEntry> expenses) => Navigator.of(context).push<void>(
     MaterialPageRoute(
@@ -796,7 +858,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   Widget _expenseTile(ExpenseEntry expense) {
-    final date = expense.createdAt ?? expense.date;
+    final date = expense.date;
     final title = expense.location?.trim().isNotEmpty == true ? expense.location!.trim() : expense.category;
     final subtitle = [
       '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
