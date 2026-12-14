@@ -165,47 +165,6 @@ class ExpenseService {
       }),
     );
   }
-
-  Future<void> _checkMonthlyBudget(String userId, DateTime expenseDate, double attemptedAmount) async {
-    final userRef = _firestore.collection('users').doc(userId);
-    final userSnapshot = await userRef.get();
-    final limit = (userSnapshot.data()?['monthly_budget'] as num?)?.toDouble();
-    if (limit == null || !limit.isFinite || limit <= 0) return;
-
-    final monthStart = DateTime(expenseDate.year, expenseDate.month);
-    final nextMonth = DateTime(expenseDate.year, expenseDate.month + 1);
-    final expenseSnapshot = await userRef
-        .collection('expenses')
-        .where('expense_date', isGreaterThanOrEqualTo: Timestamp.fromDate(monthStart))
-        .where('expense_date', isLessThan: Timestamp.fromDate(nextMonth))
-        .get();
-    final currentTotal = expenseSnapshot.docs.fold<double>(
-      0,
-      (total, document) => total + ((document.data()['amount'] as num?)?.toDouble() ?? 0),
-    );
-    if (currentTotal + attemptedAmount <= limit) return;
-
-    BudgetAlertResult? alertResult;
-    try {
-      alertResult = await _budgetAlertService.sendExceededAlert(
-        monthlyLimit: limit,
-        currentTotal: currentTotal,
-        attemptedAmount: attemptedAmount,
-        month: '${expenseDate.year.toString().padLeft(4, '0')}-${expenseDate.month.toString().padLeft(2, '0')}',
-      );
-    } catch (error) {
-      debugPrint('Không gửi được cảnh báo vượt hạn mức: $error');
-    }
-    throw ExpenseBudgetExceededException(
-      monthlyLimit: limit,
-      currentTotal: currentTotal,
-      attemptedAmount: attemptedAmount,
-      emailSent: alertResult?.sent ?? false,
-      emailAlreadySent: alertResult?.alreadySent ?? false,
-      alertRecipient: alertResult?.recipient,
-    );
-  }
-
   Future<void> _checkMonthlyBudget(String userId, DateTime expenseDate, double attemptedAmount) async {
     final userRef = _firestore.collection('users').doc(userId);
     final userSnapshot = await userRef.get();
