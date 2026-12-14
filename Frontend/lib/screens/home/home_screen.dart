@@ -37,10 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final List<String> _titles = const ['Trang chủ', 'Giao dịch', 'Chụp hóa đơn', 'Thống kê', 'Cá nhân'];
 
-  // Mở chức năng chụp hóa đơn
-  void _openReceiptCapture() {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReceiptCaptureScreen()));
-  }
+  Future<void> _openReceiptCapture() => _openTabPage(const ReceiptCaptureScreen());
 
   Future<void> _openManualExpense() async {
     final saved = await Navigator.of(context)
@@ -54,12 +51,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (updated == true && mounted) await _loadExpenses();
   }
 
-  Future<void> _openProfile() async {
-    final selectedIndex = await Navigator.of(context)
-        .push<int>(MaterialPageRoute(builder: (_) => const ProfileScreen()));
-    if (selectedIndex != null && mounted) {
-      setState(() => _selectedIndex = selectedIndex);
-    }
+  Future<void> _openProfile() => _openTabPage(const ProfileScreen());
+
+  Future<void> _openTabPage(Widget page) async {
+    final index = await Navigator.of(context).push<int>(MaterialPageRoute<int>(builder: (_) => page));
+    if (mounted && index != null) _onTabSelected(index);
   }
 
   void _onTabSelected(int index) {
