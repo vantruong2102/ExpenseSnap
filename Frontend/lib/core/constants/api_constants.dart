@@ -13,6 +13,7 @@ class ApiConstants {
   static const String passwordResetRequest = '/api/auth/password-reset/request/';
   static const String passwordResetVerify = '/api/auth/password-reset/verify/';
   static const String passwordResetComplete = '/api/auth/password-reset/complete/';
+  static const String monthlyBudgetExceededAlert = '/api/auth/budget-exceeded-alert/';
   static const String receipts = '/api/receipts/';
 
   static const Duration timeout = Duration(seconds: 20);
