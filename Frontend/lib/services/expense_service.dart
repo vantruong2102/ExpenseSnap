@@ -19,6 +19,7 @@ class ExpenseEntry {
     required this.date,
     required this.note,
     this.receiptImageUrl,
+    this.receiptImageAddedAt,
     this.createdAt,
     this.location,
     this.paymentMethod,
@@ -32,6 +33,7 @@ class ExpenseEntry {
   final DateTime date;
   final String note;
   final String? receiptImageUrl;
+  final DateTime? receiptImageAddedAt;
   final DateTime? createdAt;
   final String? location;
   final String? paymentMethod;
@@ -53,6 +55,7 @@ class ExpenseEntry {
       date: date,
       note: data['note']?.toString() ?? '',
       receiptImageUrl: data['receipt_image_url']?.toString(),
+      receiptImageAddedAt: (data['receipt_image_added_at'] as Timestamp?)?.toDate(),
       createdAt: data['created_at'] is Timestamp ? (data['created_at'] as Timestamp).toDate() : null,
       location: data['location']?.toString(),
       paymentMethod: data['payment_method']?.toString(),
@@ -145,18 +148,62 @@ class ExpenseService {
         ? null
         : await _uploadReceiptImage(imageRef, receiptImageBytes!, imageContentType!);
 
-    await _deleteStorageImageIfWriteFails(imageRef, expenseRef.set({
-      'amount': amount,
-      'category': category,
-      'category_type': normalizedCategoryType,
-      'expense_date': Timestamp.fromDate(expenseDay),
-      'note': note.trim(),
-      'location': (location?.trim().isEmpty ?? true) ? null : location!.trim(),
-      'payment_method': paymentMethod,
-      'receipt_id': null,
-      'receipt_image_url': receiptImageUrl,
-      'created_at': FieldValue.serverTimestamp(),
-    }));
+    await _deleteStorageImageIfWriteFails(
+      imageRef,
+      expenseRef.set({
+        'amount': amount,
+        'category': category,
+        'category_type': normalizedCategoryType,
+        'expense_date': Timestamp.fromDate(expenseDay),
+        'note': note.trim(),
+        'location': (location?.trim().isEmpty ?? true) ? null : location!.trim(),
+        'payment_method': paymentMethod,
+        'receipt_id': null,
+        'receipt_image_url': receiptImageUrl,
+        if (receiptImageUrl != null) 'receipt_image_added_at': FieldValue.serverTimestamp(),
+        'created_at': FieldValue.serverTimestamp(),
+      }),
+    );
+  }
+
+  Future<void> _checkMonthlyBudget(String userId, DateTime expenseDate, double attemptedAmount) async {
+    final userRef = _firestore.collection('users').doc(userId);
+    final userSnapshot = await userRef.get();
+    final limit = (userSnapshot.data()?['monthly_budget'] as num?)?.toDouble();
+    if (limit == null || !limit.isFinite || limit <= 0) return;
+
+    final monthStart = DateTime(expenseDate.year, expenseDate.month);
+    final nextMonth = DateTime(expenseDate.year, expenseDate.month + 1);
+    final expenseSnapshot = await userRef
+        .collection('expenses')
+        .where('expense_date', isGreaterThanOrEqualTo: Timestamp.fromDate(monthStart))
+        .where('expense_date', isLessThan: Timestamp.fromDate(nextMonth))
+        .get();
+    final currentTotal = expenseSnapshot.docs.fold<double>(
+      0,
+      (total, document) => total + ((document.data()['amount'] as num?)?.toDouble() ?? 0),
+    );
+    if (currentTotal + attemptedAmount <= limit) return;
+
+    BudgetAlertResult? alertResult;
+    try {
+      alertResult = await _budgetAlertService.sendExceededAlert(
+        monthlyLimit: limit,
+        currentTotal: currentTotal,
+        attemptedAmount: attemptedAmount,
+        month: '${expenseDate.year.toString().padLeft(4, '0')}-${expenseDate.month.toString().padLeft(2, '0')}',
+      );
+    } catch (error) {
+      debugPrint('Không gửi được cảnh báo vượt hạn mức: $error');
+    }
+    throw ExpenseBudgetExceededException(
+      monthlyLimit: limit,
+      currentTotal: currentTotal,
+      attemptedAmount: attemptedAmount,
+      emailSent: alertResult?.sent ?? false,
+      emailAlreadySent: alertResult?.alreadySent ?? false,
+      alertRecipient: alertResult?.recipient,
+    );
   }
 
   Future<void> _checkMonthlyBudget(String userId, DateTime expenseDate, double attemptedAmount) async {
@@ -240,18 +287,23 @@ class ExpenseService {
     final receiptImageUrl = newImageUrl ?? (keepPrevious ? previousReceiptImageUrl : null);
     final receiptId = keepPrevious ? ReceiptService.receiptIdFromImageUrl(previousReceiptImageUrl) : null;
 
-    await _deleteStorageImageIfWriteFails(newImageRef, expenseRef.update({
-      'amount': amount,
-      'category': category.trim(),
-      'category_type': categoryType,
-      'expense_date': Timestamp.fromDate(expenseDay),
-      'note': note.trim(),
-      'location': (location?.trim().isEmpty ?? true) ? null : location!.trim(),
-      'payment_method': paymentMethod,
-      'receipt_id': receiptId,
-      'receipt_image_url': receiptImageUrl,
-      'updated_at': FieldValue.serverTimestamp(),
-    }));
+    await _deleteStorageImageIfWriteFails(
+      newImageRef,
+      expenseRef.update({
+        'amount': amount,
+        'category': category.trim(),
+        'category_type': categoryType,
+        'expense_date': Timestamp.fromDate(expenseDay),
+        'note': note.trim(),
+        'location': (location?.trim().isEmpty ?? true) ? null : location!.trim(),
+        'payment_method': paymentMethod,
+        'receipt_id': receiptId,
+        'receipt_image_url': receiptImageUrl,
+        if (!keepPrevious)
+          'receipt_image_added_at': newImageUrl == null ? FieldValue.delete() : FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+      }),
+    );
 
     // Ảnh cũ bị thay hoặc bị bỏ: xóa sau khi khoản chi đã cập nhật, lỗi thì chỉ ghi log (không chặn người dùng)
     if (!keepPrevious && previousReceiptImageUrl != null && previousReceiptImageUrl.isNotEmpty) {

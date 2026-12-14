@@ -13,12 +13,14 @@ class ReceiptImage extends StatefulWidget {
     super.key,
     required this.imageUrl,
     this.fit = BoxFit.cover,
+    this.cacheWidth,
     this.receiptService,
     this.errorBuilder,
   });
 
   final String imageUrl;
   final BoxFit fit;
+  final int? cacheWidth;
   final ReceiptService? receiptService;
 
   /// Hiển thị khi không tải được ảnh; mặc định là biểu tượng ảnh lỗi.
@@ -81,13 +83,23 @@ class _ReceiptImageState extends State<ReceiptImage> {
   Widget build(BuildContext context) {
     final bytes = _bytes;
     if (bytes == null) {
-      return Image.network(widget.imageUrl, fit: widget.fit, errorBuilder: (context, _, _) => _error(context));
+      return Image.network(
+        widget.imageUrl,
+        fit: widget.fit,
+        cacheWidth: widget.cacheWidth,
+        errorBuilder: (context, _, _) => _error(context),
+      );
     }
     return FutureBuilder<Uint8List>(
       future: bytes,
       builder: (context, snapshot) {
         if (snapshot.hasData) {
-          return Image.memory(snapshot.data!, fit: widget.fit, errorBuilder: (context, _, _) => _error(context));
+          return Image.memory(
+            snapshot.data!,
+            fit: widget.fit,
+            cacheWidth: widget.cacheWidth,
+            errorBuilder: (context, _, _) => _error(context),
+          );
         }
         if (snapshot.hasError) return _error(context);
         return const Center(child: CircularProgressIndicator(strokeWidth: 2));
