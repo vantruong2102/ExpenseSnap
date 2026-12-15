@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,18 +13,43 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerProviderStateMixin {
   static const _red = Color(0xFFD94332);
   static const _ink = Color(0xFF302923);
   static const _muted = Color(0xFF93877E);
   static const _canvas = Color(0xFFF4F0E8);
-  bool _dragging = false;
-  double _dragOffset = 0;
+  final ValueNotifier<double> _dragOffset = ValueNotifier(0);
+  late final AnimationController _snapController;
+  Animation<double>? _snapAnimation;
 
-  Future<void> _continue(BuildContext context) async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setBool('onboarding_seen_v1', true);
-    if (!context.mounted) return;
+  @override
+  void initState() {
+    super.initState();
+    _snapController = AnimationController(vsync: this, duration: const Duration(milliseconds: 220))
+      ..addListener(() {
+        final animation = _snapAnimation;
+        if (animation != null) _dragOffset.value = animation.value;
+      });
+  }
+
+  @override
+  void dispose() {
+    _snapController.dispose();
+    _dragOffset.dispose();
+    super.dispose();
+  }
+
+  Future<void> _persistOnboardingSeen() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool('onboarding_seen_v1', true);
+    } catch (_) {
+      // Showing the login screen should not wait for local preference storage.
+    }
+  }
+
+  void _continue(BuildContext context) {
+    unawaited(_persistOnboardingSeen());
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 280),
@@ -40,32 +67,38 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _dragUpdate(DragUpdateDetails details) {
     final width = MediaQuery.sizeOf(context).width;
-    setState(() {
-      _dragging = true;
-      _dragOffset = (_dragOffset + details.delta.dx).clamp(-width, 0);
-    });
+    _snapController.stop();
+    _dragOffset.value = (_dragOffset.value + details.delta.dx).clamp(-width, 0);
   }
 
   void _dragEnd(DragEndDetails details) {
     final width = MediaQuery.sizeOf(context).width;
-    final goNext = _dragOffset < -width * 0.22 || (details.primaryVelocity ?? 0) < -500;
-    setState(() {
-      _dragging = false;
-      _dragOffset = goNext ? -width : 0;
-    });
+    final goNext = _dragOffset.value < -width * 0.22 || (details.primaryVelocity ?? 0) < -500;
+    if (goNext) {
+      _dragOffset.value = -width;
+    } else {
+      _snapAnimation = Tween<double>(begin: _dragOffset.value, end: 0).animate(
+        CurvedAnimation(parent: _snapController, curve: Curves.easeOutCubic),
+      );
+      _snapController.forward(from: 0);
+    }
     if (goNext) _continue(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onHorizontalDragUpdate: _dragUpdate,
-      onHorizontalDragEnd: _dragEnd,
-      child: AnimatedContainer(
-        duration: _dragging ? Duration.zero : const Duration(milliseconds: 230),
-        curve: Curves.easeOutCubic,
-        transform: Matrix4.translationValues(_dragOffset, 0, 0),
-        child: Scaffold(
+    return ColoredBox(
+      color: _canvas,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const LoginScreen(),
+          ValueListenableBuilder<double>(
+            valueListenable: _dragOffset,
+            child: GestureDetector(
+              onHorizontalDragUpdate: _dragUpdate,
+              onHorizontalDragEnd: _dragEnd,
+              child: Scaffold(
           backgroundColor: _canvas,
           body: SafeArea(
             child: LayoutBuilder(
@@ -134,7 +167,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               },
             ),
           ),
-        ),
+              ),
+            ),
+            builder: (context, offset, child) => Transform.translate(
+              offset: Offset(offset, 0),
+              child: child,
+            ),
+          ),
+        ],
       ),
     );
   }
