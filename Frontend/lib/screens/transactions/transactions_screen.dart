@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/expense_service.dart';
 import '../../widgets/receipt_image.dart';
+import '../home/expense_receipt_screen.dart';
 import 'daily_expenses_screen.dart';
 
 class TransactionsScreen extends StatefulWidget {
@@ -857,6 +858,36 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     }
   }
 
+  (IconData, Color, Color) _categoryStyle(ExpenseEntry expense) {
+    final category = expense.categoryType.toLowerCase();
+    final details = '${expense.category} ${expense.note}'.toLowerCase();
+    if (details.contains('điện') || details.contains('electric')) {
+      return (Icons.bolt_outlined, const Color(0xFFFFF1D6), const Color(0xFFB57916));
+    }
+    if (category.contains('mua')) {
+      return (Icons.shopping_bag_outlined, const Color(0xFFFFF1F0), const Color(0xFFD65A4A));
+    }
+    if (category.contains('đi lại') || category.contains('di chuyển')) {
+      return (Icons.directions_bus_outlined, const Color(0xFFF0EEEA), const Color(0xFF6E675F));
+    }
+    if (category.contains('hóa đơn') || category.contains('hoa don')) {
+      return (Icons.receipt_long_outlined, const Color(0xFFE2EEE7), const Color(0xFF386A51));
+    }
+    if (category.contains('giải trí') || category.contains('giai tri')) {
+      return (Icons.movie_outlined, const Color(0xFFFCE9E5), const Color(0xFFB84535));
+    }
+    if (category.contains('y tế') || category.contains('y te')) {
+      return (Icons.local_hospital_outlined, const Color(0xFFE5F3EC), const Color(0xFF34775A));
+    }
+    if (category.contains('giáo dục') || category.contains('giao duc')) {
+      return (Icons.menu_book_outlined, const Color(0xFFE9EDF7), const Color(0xFF4B628A));
+    }
+    if (category.contains('ăn uống') || category.contains('an uong')) {
+      return (Icons.restaurant_outlined, const Color(0xFFFFF0DB), const Color(0xFFAE5B20));
+    }
+    return (Icons.more_horiz, const Color(0xFFF0EEEA), const Color(0xFF6E675F));
+  }
+
   Widget _expenseTile(ExpenseEntry expense) {
     final date = expense.date;
     final title = expense.location?.trim().isNotEmpty == true ? expense.location!.trim() : expense.category;
@@ -864,8 +895,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
       if (expense.note.trim().isNotEmpty) expense.note.trim(),
     ].join(' · ');
-    final categoryColor = _categoryInks[_categoryLabel(expense.categoryType)] ?? muted;
-    final categoryFill = _categoryTints[_categoryLabel(expense.categoryType)] ?? const Color(0xFFF0E9DE);
+    final categoryStyle = _categoryStyle(expense);
+    final categoryFill = categoryStyle.$2;
+    final categoryColor = categoryStyle.$3;
 
     return Dismissible(
       key: ValueKey(expense.id),
@@ -878,33 +910,65 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         decoration: BoxDecoration(color: red, borderRadius: BorderRadius.circular(8)),
         child: const Icon(Icons.delete_outline, color: Colors.white),
       ),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: paper,
-          border: Border.all(color: border),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
-              decoration: BoxDecoration(
-                color: categoryFill,
-                border: Border.all(color: categoryColor.withValues(alpha: 0.45)),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                _categoryLabel(expense.categoryType),
-                style: TextStyle(
-                  fontFamily: AppFonts.mono,
-                  fontSize: 7,
-                  fontWeight: FontWeight.bold,
-                  color: categoryColor,
+      child: InkWell(
+        onTap: () async {
+          final updated = await Navigator.of(context).push<bool>(
+            MaterialPageRoute(builder: (_) => ExpenseReceiptScreen(expense: expense)),
+          );
+          if (updated == true) {
+            await widget.onExpensesChanged?.call();
+            if (mounted) await _loadExpenses();
+          }
+        },
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: paper,
+            border: Border.all(color: border),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 88,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Transform.rotate(
+                    angle: -0.035,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: categoryFill,
+                        border: Border.all(color: categoryColor, width: 1.4),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(categoryStyle.$1, size: 11, color: categoryColor),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(
+                              _categoryLabel(expense.categoryType),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppFonts.body,
+                                fontSize: 8,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.4,
+                                color: categoryColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -936,7 +1000,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               '- ${_formatVnd(expense.amount)} đ',
               style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 9, fontWeight: FontWeight.bold, color: red),
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );
