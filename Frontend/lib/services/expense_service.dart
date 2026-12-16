@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -65,6 +66,9 @@ class ExpenseEntry {
 }
 
 class ExpenseService {
+  /// Mất mạng thì Firebase Storage tự thử lại rất lâu; quá thời gian này sẽ báo lỗi để người dùng thử lại.
+  static const _imageUploadTimeout = Duration(seconds: 30);
+
   static const _supportedCategoryTypes = <String>{
     'Ăn uống',
     'Đi lại',
@@ -336,9 +340,15 @@ class ExpenseService {
   }
 
   Future<String> _uploadReceiptImage(Reference imageRef, Uint8List bytes, String contentType) async {
+    UploadTask? task;
     try {
-      await imageRef.putData(bytes, SettableMetadata(contentType: contentType));
-      return await imageRef.getDownloadURL();
+      task = imageRef.putData(bytes, SettableMetadata(contentType: contentType));
+      await task.timeout(_imageUploadTimeout);
+      return await imageRef.getDownloadURL().timeout(_imageUploadTimeout);
+    } on TimeoutException {
+      // Không chờ việc hủy / dọn file vì chúng cũng có thể treo khi mất mạng
+      unawaited(_discardUpload(task, imageRef));
+      throw const ReceiptUploadException('Kết nối quá chậm hoặc đã mất mạng. Vui lòng kiểm tra mạng và thử lại.');
     } on FirebaseException catch (error) {
       try {
         await imageRef.delete();
@@ -346,6 +356,15 @@ class ExpenseService {
         debugPrint('Không dọn được ảnh Storage tải lên lỗi: $cleanupError');
       }
       throw ReceiptUploadException(error.message ?? 'Không tải được ảnh lên Firebase Storage.');
+    }
+  }
+
+  Future<void> _discardUpload(UploadTask? task, Reference imageRef) async {
+    try {
+      // cancel() trả về false nếu ảnh đã tải xong: khi đó phải xóa file
+      if (await task?.cancel() == false) await imageRef.delete();
+    } catch (error) {
+      debugPrint('Không dọn được ảnh Storage sau khi hết thời gian chờ: $error');
     }
   }
 
