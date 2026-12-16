@@ -4,21 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../services/api_exception.dart';
-import '../../services/receipt_service.dart';
+import '../../core/utils/receipt_image_format.dart';
+import '../../services/expense_service.dart';
 import '../../widgets/dashed_line.dart';
 import '../../widgets/stamp_tag.dart';
 import '../../widgets/washi_tape.dart';
+import '../home/manual_expense_screen.dart';
 
 /// Figma node 9:589 – "Sổ Hóa Đơn" right after taking the photo.
-/// Sprint 1 keeps the photo card and the "Chụp lại / Lưu" bar; amount, category and note
-/// sections of that frame belong to the "Thêm khoản chi" story (Sprint 2).
-/// Pops with the saved [Receipt].
+/// Xem lại ảnh rồi mở form "Thêm khoản chi" với ảnh đính kèm sẵn (EX-164, EX-165).
+/// Pop `true` khi đã lưu khoản chi, `false` khi người dùng hủy về Trang chủ, null khi muốn chụp lại.
 class ReceiptPreviewScreen extends StatefulWidget {
-  const ReceiptPreviewScreen({super.key, required this.image, this.receiptService, this.ticketNumber = 1});
+  const ReceiptPreviewScreen({super.key, required this.image, this.expenseService, this.ticketNumber = 1});
 
   final XFile image;
-  final ReceiptService? receiptService;
+  final ExpenseService? expenseService;
   final int ticketNumber;
 
   @override
@@ -26,10 +26,9 @@ class ReceiptPreviewScreen extends StatefulWidget {
 }
 
 class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
-  late final ReceiptService _receiptService = widget.receiptService ?? ReceiptService();
   late final Future<Uint8List> _imageBytes = widget.image.readAsBytes();
   final DateTime _capturedAt = DateTime.now();
-  bool _isUploading = false;
+  bool _isOpeningForm = false;
 
   String get _capturedTime =>
       '${_capturedAt.hour.toString().padLeft(2, '0')}:${_capturedAt.minute.toString().padLeft(2, '0')}';
@@ -37,21 +36,32 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
   String get _capturedDate =>
       '${_capturedAt.day.toString().padLeft(2, '0')}/${_capturedAt.month.toString().padLeft(2, '0')}/${_capturedAt.year}';
 
-  Future<void> _save() async {
-    setState(() => _isUploading = true);
+  Future<void> _openExpenseForm() async {
+    setState(() => _isOpeningForm = true);
     try {
-      final receipt = await _receiptService.uploadReceipt(widget.image);
+      final bytes = await _imageBytes;
+      ReceiptImageFormat.contentTypeOf(bytes);
       if (!mounted) return;
-      Navigator.of(context).pop(receipt);
+      final saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => ManualExpenseScreen(expenseService: widget.expenseService, initialReceiptImageBytes: bytes),
+        ),
+      );
+      // null: quay lại từ form thì vẫn giữ màn xem ảnh
+      if (saved == null || !mounted) return;
+      Navigator.of(context).pop(saved);
     } on FormatException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message.toString())));
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+      _showMessage(error.message);
+    } catch (_) {
+      _showMessage('Không đọc được ảnh. Vui lòng chụp hoặc chọn ảnh khác.');
     } finally {
-      if (mounted) setState(() => _isUploading = false);
+      if (mounted) setState(() => _isOpeningForm = false);
     }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -63,7 +73,7 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
         leading: IconButton(
           tooltip: 'Quay lại',
           icon: const Icon(Icons.arrow_back),
-          onPressed: _isUploading ? null : () => Navigator.of(context).pop(),
+          onPressed: _isOpeningForm ? null : () => Navigator.of(context).pop(),
         ),
         title: Column(
           children: [
@@ -163,11 +173,11 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
                     ),
                     const SizedBox(height: 2),
                     const Text(
-                      'Kiểm tra ảnh rõ nét trước khi lưu',
+                      'Kiểm tra ảnh rõ nét trước khi nhập khoản chi',
                       style: TextStyle(fontSize: 12, height: 18 / 12, color: AppColors.textSecondary),
                     ),
                     const SizedBox(height: 8),
-                    StampTag(_isUploading ? 'ĐANG LƯU' : 'CHỜ LƯU', fontSize: 10, filled: true),
+                    const StampTag('CHỜ LƯU', fontSize: 10, filled: true),
                   ],
                 ),
               ),
@@ -232,7 +242,7 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text('LƯU VÀO: SỔ HÓA ĐƠN', style: AppTheme.monoLabel.copyWith(letterSpacing: 0.22)),
+          Text('ĐÍNH KÈM: KHOẢN CHI MỚI', style: AppTheme.monoLabel.copyWith(letterSpacing: 0.22)),
           Text('NGÀY: $_capturedDate', style: AppTheme.monoLabel.copyWith(letterSpacing: 0.22)),
         ],
       ),
@@ -251,7 +261,7 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
         children: [
           Expanded(
             child: OutlinedButton.icon(
-              onPressed: _isUploading ? null : () => Navigator.of(context).pop(),
+              onPressed: _isOpeningForm ? null : () => Navigator.of(context).pop(),
               icon: const Icon(Icons.photo_camera_outlined, size: 18),
               label: const Text('Chụp lại'),
             ),
@@ -264,15 +274,9 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
                 backgroundColor: const Color(0xFFCF442F),
                 textStyle: const TextStyle(fontFamily: AppFonts.body, fontSize: 16, fontWeight: FontWeight.w700),
               ),
-              onPressed: _isUploading ? null : _save,
-              icon: _isUploading
-                  ? const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                    )
-                  : const Icon(Icons.check, size: 18),
-              label: Text(_isUploading ? 'Đang lưu...' : 'Lưu'),
+              onPressed: _isOpeningForm ? null : _openExpenseForm,
+              icon: const Icon(Icons.arrow_forward, size: 18),
+              label: const Text('Nhập khoản chi'),
             ),
           ),
         ],

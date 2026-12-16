@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/receipt.dart';
 import '../../services/api_exception.dart';
+import '../../services/expense_service.dart';
 import '../../services/receipt_service.dart';
 import '../../widgets/dashed_line.dart';
 import '../../widgets/stamp_tag.dart';
@@ -15,9 +16,10 @@ import 'widgets/scan_frame_overlay.dart';
 
 /// Figma node 1:2 – in-app camera to scan a receipt.
 class ReceiptCaptureScreen extends StatefulWidget {
-  const ReceiptCaptureScreen({super.key, this.receiptService});
+  const ReceiptCaptureScreen({super.key, this.receiptService, this.expenseService});
 
   final ReceiptService? receiptService;
+  final ExpenseService? expenseService;
 
   @override
   State<ReceiptCaptureScreen> createState() => _ReceiptCaptureScreenState();
@@ -186,15 +188,21 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> with Widget
   }
 
   Future<void> _openPreview(XFile image) async {
-    final receipt = await Navigator.of(context).push<Receipt>(
+    if (!mounted) return;
+    final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) =>
-            ReceiptPreviewScreen(image: image, receiptService: _receiptService, ticketNumber: _receipts.length + 1),
+        builder: (_) => ReceiptPreviewScreen(
+          image: image,
+          expenseService: widget.expenseService,
+          ticketNumber: _receipts.length + 1,
+        ),
       ),
     );
-    if (receipt == null || !mounted) return;
-    setState(() => _receipts = [receipt, ..._receipts]);
-    _showMessage('Đã lưu hóa đơn vào sổ.');
+    // null: người dùng quay lại để chụp / chọn ảnh khác
+    if (saved == null || !mounted) return;
+    if (saved) _showMessage('Đã thêm khoản chi.');
+    // 0 = tab Trang chủ, nơi hiển thị tổng chi tháng
+    Navigator.of(context).pop(0);
   }
 
   void _showMessage(String message) {

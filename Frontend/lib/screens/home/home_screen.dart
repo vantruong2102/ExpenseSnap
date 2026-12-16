@@ -12,7 +12,9 @@ import '../statistics/statistics_screen.dart';
 import '../transactions/transactions_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.expenseService});
+
+  final ExpenseService? expenseService;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -20,7 +22,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
-  final _expenseService = ExpenseService();
+  late final ExpenseService _expenseService = widget.expenseService ?? ExpenseService();
   final _budgetService = MonthlyBudgetService();
   List<ExpenseEntry> _expenses = [];
   double? _monthlyBudget;
@@ -37,7 +39,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final List<String> _titles = const ['Trang chủ', 'Giao dịch', 'Chụp hóa đơn', 'Thống kê', 'Cá nhân'];
 
-  Future<void> _openReceiptCapture() => _openTabPage(const ReceiptCaptureScreen());
+  Future<void> _openReceiptCapture() async {
+    await _openTabPage(ReceiptCaptureScreen(expenseService: _expenseService));
+    // EX-164/EX-165: có thể vừa thêm khoản chi từ ảnh hóa đơn, nạp lại để tổng chi tháng đúng
+    if (mounted) await _loadExpenses();
+  }
 
   Future<void> _openManualExpense() async {
     final saved = await Navigator.of(context)

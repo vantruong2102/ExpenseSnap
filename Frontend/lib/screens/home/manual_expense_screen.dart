@@ -10,11 +10,20 @@ import '../../services/expense_service.dart';
 import '../../widgets/receipt_image.dart';
 
 class ManualExpenseScreen extends StatefulWidget {
-  const ManualExpenseScreen({super.key, this.expenseService, this.expense, this.openCameraOnStart = false});
+  const ManualExpenseScreen({
+    super.key,
+    this.expenseService,
+    this.expense,
+    this.openCameraOnStart = false,
+    this.initialReceiptImageBytes,
+  });
 
   final ExpenseService? expenseService;
   final ExpenseEntry? expense;
   final bool openCameraOnStart;
+
+  /// Ảnh hóa đơn vừa chụp / chọn ở màn quét, đính kèm sẵn vào khoản chi mới (EX-164, EX-165).
+  final Uint8List? initialReceiptImageBytes;
 
   @override
   State<ManualExpenseScreen> createState() => _ManualExpenseScreenState();
@@ -38,7 +47,7 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
   final _locationController = TextEditingController();
   final _customCategoryController = TextEditingController();
   final _imagePicker = ImagePicker();
-  Uint8List? _receiptImageBytes;
+  late Uint8List? _receiptImageBytes = widget.initialReceiptImageBytes;
   bool _removeExistingReceiptImage = false;
   late final ExpenseService _expenseService = widget.expenseService ?? ExpenseService();
   DateTime _expenseDate = DateUtils.dateOnly(DateTime.now());
@@ -210,7 +219,7 @@ class _ManualExpenseScreenState extends State<ManualExpenseScreen> {
     _noteController.clear();
     _locationController.clear();
     _customCategoryController.clear();
-    _receiptImageBytes = null;
+    _receiptImageBytes = widget.initialReceiptImageBytes;
     _removeExistingReceiptImage = false;
     final expense = widget.expense;
     setState(() {

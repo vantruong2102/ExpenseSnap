@@ -5,34 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/utils/validators.dart';
 import 'package:frontend/models/app_user.dart';
-import 'package:frontend/models/receipt.dart';
-import 'package:frontend/screens/receipt_preview/receipt_preview_screen.dart';
 import 'package:frontend/screens/register/register_screen.dart';
 import 'package:frontend/services/api_exception.dart';
 import 'package:frontend/services/auth_service.dart';
 import 'package:frontend/services/receipt_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:image_picker/image_picker.dart';
-
-// 1x1 transparent PNG
-final _pngBytes = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-);
-
-class _FakeReceiptService extends ReceiptService {
-  _FakeReceiptService({this.error});
-
-  final ApiException? error;
-  int uploadCount = 0;
-
-  @override
-  Future<Receipt> uploadReceipt(XFile image) async {
-    uploadCount++;
-    if (error != null) throw error!;
-    return Receipt(id: 1, imageUrl: 'http://x/receipt.png', createdAt: DateTime(2026, 11, 3));
-  }
-}
 
 class _FakeAuthService extends AuthService {
   _FakeAuthService({this.error, this.renewedToken, super.session});
@@ -307,59 +285,6 @@ void main() {
       expect(receipts, isEmpty);
       expect(seenTokens, ['Bearer expired', 'Bearer fresh']);
       session.clear();
-    });
-  });
-
-  group('ReceiptPreviewScreen', () {
-    testWidgets('saves image and returns receipt', (tester) async {
-      final service = _FakeReceiptService();
-      Receipt? result;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => TextButton(
-              onPressed: () async {
-                result = await Navigator.of(context).push<Receipt>(
-                  MaterialPageRoute(
-                    builder: (_) => ReceiptPreviewScreen(
-                      image: XFile.fromData(_pngBytes, name: 'receipt.png'),
-                      receiptService: service,
-                    ),
-                  ),
-                );
-              },
-              child: const Text('open'),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Lưu'));
-      await tester.pumpAndSettle();
-
-      expect(service.uploadCount, 1);
-      expect(result?.id, 1);
-    });
-
-    testWidgets('shows error and stays on screen when upload fails', (tester) async {
-      final service = _FakeReceiptService(error: ApiException.network);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ReceiptPreviewScreen(
-            image: XFile.fromData(_pngBytes, name: 'receipt.png'),
-            receiptService: service,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Lưu'));
-      await tester.pumpAndSettle();
-
-      expect(find.text(ApiException.network.message), findsOneWidget);
-      expect(find.byType(ReceiptPreviewScreen), findsOneWidget);
     });
   });
 }
